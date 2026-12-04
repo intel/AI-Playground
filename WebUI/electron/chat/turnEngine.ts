@@ -48,6 +48,7 @@ import { ensureChatBackendReady, setLastChatBackendLoadActive } from './chatRead
 import { retrieveRagForTurn } from './ragRetrieval'
 import { executeChatComfyTool } from './chatComfyTool'
 import { executeChatMcpTool, isChatMcpTool } from './chatMcpTool'
+import { executeChatMcpSetupTool, isChatMcpSetupTool } from './chatMcpSetupTool'
 import { executeChatMediaTool } from './chatMediaTool'
 import { executeChatScreenshotTool } from './chatScreenshotTool'
 import { CHAT_SPEECH_TOOLS, executeChatSpeechTool } from './chatSpeechTools'
@@ -601,6 +602,15 @@ async function dispatchChatTool(
       keepModelsLoaded: options.keepModelsLoaded ?? false,
       defaultWorkflow: ctx.defaultWorkflow,
       readMediaAsDataUri: options.readMediaAsDataUri,
+    })
+  }
+  if (isChatMcpSetupTool(spec.name)) {
+    return await executeChatMcpSetupTool({
+      toolName: spec.name,
+      input,
+      conversationKey: ctx.conversationKey,
+      toolCallId: exec.toolCallId,
+      abortSignal: exec.abortSignal,
     })
   }
   if (isChatMcpTool(spec.name)) {

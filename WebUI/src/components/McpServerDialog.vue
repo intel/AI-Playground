@@ -210,10 +210,14 @@ function getServerId(): string {
 
 function buildStdioConfig(name: string, cmd: string): McpServerConfig {
   const trimmedInstructions = instructions.value.trim()
+  const existingConfig = props.editServer?.config
+  const inheritProcessEnv =
+    existingConfig && 'command' in existingConfig ? existingConfig.inheritProcessEnv : undefined
   return {
     command: cmd,
     args: parseArgs(args.value),
     displayName: name,
+    ...(inheritProcessEnv === false ? { inheritProcessEnv: false } : {}),
     ...(trimmedInstructions ? { instructions: trimmedInstructions } : {}),
   }
 }
