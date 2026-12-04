@@ -57,6 +57,13 @@ export type ChatAskBody =
       toolCallId?: string
       summaryMarkdown: string
     }
+  | {
+      kind: 'mcp-server-confirm'
+      conversationKey: string
+      toolCallId?: string
+      title: string
+      summaryMarkdown: string
+    }
   | { kind: 'home-agent-apply'; targetBackend: LlmBackend; changes: ConfigChange[] }
 
 export type ChatAskPayload = ChatAskBody & { requestId: string }

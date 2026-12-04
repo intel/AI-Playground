@@ -8,6 +8,7 @@ import { browseWeb, interactWithWebPage, screenshotWebPage, searchWeb } from './
 import { configureHomeAgent, getHomeAgentSettings, listHomeAgentModels } from './configureHomeAgent'
 import { synthesizeTextToSpeech } from './synthesizeTextToSpeech'
 import { transcribeAudio } from './transcribeAudio'
+import { registerMcpServer } from './registerMcpServer'
 
 export const aipgTools = {
   comfyUI,
@@ -38,4 +39,13 @@ export const homeAgentTools = {
   getHomeAgentSettings,
   listHomeAgentModels,
   configureHomeAgent,
+} satisfies ToolSet
+
+/**
+ * MCP setup is a main-process workflow with a confirmation round-trip. Keep
+ * its schema out of InferUITools<typeof aipgTools> to avoid deepening the
+ * renderer message-type graph with another discriminated union.
+ */
+export const mcpSetupTools = {
+  registerMcpServer,
 } satisfies ToolSet

@@ -119,6 +119,16 @@ async function handleRequest(request: ChatAskPayload): Promise<void> {
         respond({ requestId: request.requestId, result: approved })
         break
       }
+      case 'mcp-server-confirm': {
+        const approved = await useHomeAgent().requestSettingsConfirmation({
+          conversationKey: request.conversationKey,
+          toolCallId: request.toolCallId,
+          title: request.title,
+          summaryMarkdown: request.summaryMarkdown,
+        })
+        respond({ requestId: request.requestId, result: approved })
+        break
+      }
       case 'home-agent-apply': {
         const result = await applyHomeAgentChanges(request.targetBackend, request.changes)
         respond({ requestId: request.requestId, result })

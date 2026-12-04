@@ -6,6 +6,7 @@ const FRIENDLY_LABELS: Record<string, string> = {
   getHomeAgentSettings: 'Read settings',
   listHomeAgentModels: 'List models',
   configureHomeAgent: 'Change settings',
+  registerMcpServer: 'Add MCP server',
   captureScreenshot: 'Capture screenshot',
   synthesizeTextToSpeech: 'Synthesize speech',
   comfyUI: 'Generate media',
