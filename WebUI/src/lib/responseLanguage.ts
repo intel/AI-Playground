@@ -14,6 +14,7 @@ export const RESPONSE_LANGUAGE_NAMES: Record<string, string> = {
   ja: 'Japanese',
   ko: 'Korean',
   pl: 'Polish',
+  'pt-BR': 'Brazilian Portuguese',
   th: 'Thai',
   tr: 'Turkish',
   vi: 'Vietnamese',
