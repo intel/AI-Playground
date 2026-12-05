@@ -37,6 +37,7 @@ describe('i18n parity', () => {
       'ja.json',
       'ko.json',
       'pl.json',
+      'pt-BR.json',
       'th.json',
       'tr.json',
       'vi.json',
