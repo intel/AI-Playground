@@ -330,24 +330,10 @@
             <tr v-if="backendServices.phisonSsdDetected">
               <td class="text-left">
                 <span class="inline-flex items-center gap-2">
-                  <span
-                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                  <PhisonPascariMark
+                    class="h-7 w-7 rounded-md"
                     title="Llama.cpp with Phison Pascari aiDAPTIV"
-                  >
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <path
-                        d="M4 7a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V7z"
-                        stroke="currentColor"
-                        stroke-width="1.75"
-                      />
-                      <path
-                        d="M8 11h8M8 15h5"
-                        stroke="currentColor"
-                        stroke-width="1.5"
-                        stroke-linecap="round"
-                      />
-                    </svg>
-                  </span>
+                  />
                   <span>{{
                     languages.BACKEND_PHISON_AIDAPTIV_ROW ||
                     'Llama.cpp with Phison Pascari aiDAPTIV'
@@ -444,6 +430,7 @@ import { useBackendServices } from '@/assets/js/store/backendServices'
 import LanguageSelector from '@/components/LanguageSelector.vue'
 import BackendOptions from '@/components/BackendOptions.vue'
 import PhisonAidaptivOptions from '@/components/PhisonAidaptivOptions.vue'
+import PhisonPascariMark from '@/components/PhisonPascariMark.vue'
 import { Switch } from '@/components/ui/switch'
 import ErrorDetailsModal from '@/components/ErrorDetailsModal.vue'
 import { Checkbox } from '@/components/ui/checkbox'
