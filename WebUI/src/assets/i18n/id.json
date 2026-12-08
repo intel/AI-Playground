@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "Preset “{name}” dihapus",
   "AGENT_PRESET_NAME_TAKEN": "Preset bernama “{name}” sudah ada. Ganti nama agen terlebih dahulu.",
   "AGENT_PRESET_SAVE_FAILED": "Tidak dapat menyimpan preset.",
-  "AGENT_PRESET_ICON_FAILED": "Tidak dapat membaca gambar itu."
+  "AGENT_PRESET_ICON_FAILED": "Tidak dapat membaca gambar itu.",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "Instalasi sedang berlangsung",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "Nonaktifkan untuk menonaktifkan semua komponen opsional dalam grup ini",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "Aktifkan untuk mengaktifkan semua komponen opsional dalam grup ini",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "Endpoint suara eksternal",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "Endpoint teks ke suara",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "Endpoint suara ke teks"
 }

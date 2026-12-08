@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "Usunięto preset „{name}”",
   "AGENT_PRESET_NAME_TAKEN": "Preset o nazwie „{name}” już istnieje. Najpierw zmień nazwę agenta.",
   "AGENT_PRESET_SAVE_FAILED": "Nie udało się zapisać presetu.",
-  "AGENT_PRESET_ICON_FAILED": "Nie udało się odczytać tego obrazu."
+  "AGENT_PRESET_ICON_FAILED": "Nie udało się odczytać tego obrazu.",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "Instalacja w toku",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "Wyłącz, aby dezaktywować wszystkie opcjonalne komponenty w tej grupie",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "Włącz, aby aktywować wszystkie opcjonalne komponenty w tej grupie",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "Zewnętrzne punkty końcowe mowy",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "Punkt końcowy zamiany tekstu na mowę",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "Punkt końcowy zamiany mowy na tekst"
 }

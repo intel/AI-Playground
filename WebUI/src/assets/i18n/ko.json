@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "프리셋 “{name}”을(를) 제거했습니다",
   "AGENT_PRESET_NAME_TAKEN": "“{name}” 프리셋이 이미 있습니다. 먼저 에이전트 이름을 바꾸세요.",
   "AGENT_PRESET_SAVE_FAILED": "프리셋을 저장할 수 없습니다.",
-  "AGENT_PRESET_ICON_FAILED": "이미지를 읽을 수 없습니다."
+  "AGENT_PRESET_ICON_FAILED": "이미지를 읽을 수 없습니다.",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "설치 진행 중",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "끄면 이 그룹의 모든 선택 구성 요소가 비활성화됩니다",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "켜면 이 그룹의 모든 선택 구성 요소가 활성화됩니다",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "외부 음성 엔드포인트",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "텍스트 음성 변환 엔드포인트",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "음성 텍스트 변환 엔드포인트"
 }

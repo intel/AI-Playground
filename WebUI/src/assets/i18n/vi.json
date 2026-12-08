@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "Đã xóa cài đặt sẵn “{name}”",
   "AGENT_PRESET_NAME_TAKEN": "Đã có cài đặt sẵn tên “{name}”. Hãy đổi tên tác tử trước.",
   "AGENT_PRESET_SAVE_FAILED": "Không thể lưu cài đặt sẵn.",
-  "AGENT_PRESET_ICON_FAILED": "Không thể đọc hình ảnh đó."
+  "AGENT_PRESET_ICON_FAILED": "Không thể đọc hình ảnh đó.",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "Đang cài đặt",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "Tắt để vô hiệu hóa mọi thành phần tùy chọn trong nhóm này",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "Bật để kích hoạt mọi thành phần tùy chọn trong nhóm này",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "Điểm cuối giọng nói bên ngoài",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "Điểm cuối chuyển văn bản thành giọng nói",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "Điểm cuối chuyển giọng nói thành văn bản"
 }

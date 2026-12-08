@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "ลบพรีเซ็ต “{name}” แล้ว",
   "AGENT_PRESET_NAME_TAKEN": "มีพรีเซ็ตชื่อ “{name}” อยู่แล้ว โปรดเปลี่ยนชื่อเอเจนต์ก่อน",
   "AGENT_PRESET_SAVE_FAILED": "ไม่สามารถบันทึกพรีเซ็ตได้",
-  "AGENT_PRESET_ICON_FAILED": "ไม่สามารถอ่านรูปภาพนั้นได้"
+  "AGENT_PRESET_ICON_FAILED": "ไม่สามารถอ่านรูปภาพนั้นได้",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "กำลังติดตั้ง",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "ปิดเพื่อปิดใช้งานส่วนประกอบเสริมทั้งหมดในกลุ่มนี้",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "เปิดเพื่อเปิดใช้งานส่วนประกอบเสริมทั้งหมดในกลุ่มนี้",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "จุดปลายทางเสียงพูดภายนอก",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "จุดปลายทางข้อความเป็นเสียงพูด",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "จุดปลายทางเสียงพูดเป็นข้อความ"
 }

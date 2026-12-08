@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "已移除預設「{name}」",
   "AGENT_PRESET_NAME_TAKEN": "已有名為「{name}」的預設。請先重新命名代理程式。",
   "AGENT_PRESET_SAVE_FAILED": "無法儲存預設。",
-  "AGENT_PRESET_ICON_FAILED": "無法讀取該圖片。"
+  "AGENT_PRESET_ICON_FAILED": "無法讀取該圖片。",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "正在安裝",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "關閉以停用此群組中的所有選用元件",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "開啟以啟用此群組中的所有選用元件",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "外部語音端點",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "文字轉語音端點",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "語音轉文字端點"
 }

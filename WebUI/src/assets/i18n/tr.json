@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "“{name}” ön ayarı kaldırıldı",
   "AGENT_PRESET_NAME_TAKEN": "“{name}” adlı bir ön ayar zaten var. Önce ajanı yeniden adlandırın.",
   "AGENT_PRESET_SAVE_FAILED": "Ön ayar kaydedilemedi.",
-  "AGENT_PRESET_ICON_FAILED": "Bu görsel okunamadı."
+  "AGENT_PRESET_ICON_FAILED": "Bu görsel okunamadı.",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "Kurulum devam ediyor",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "Bu gruptaki tüm isteğe bağlı bileşenleri devre dışı bırakmak için kapatın",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "Bu gruptaki tüm isteğe bağlı bileşenleri etkinleştirmek için açın",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "Harici konuşma uç noktaları",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "Metinden konuşmaya uç noktası",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "Konuşmadan metne uç noktası"
 }

@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "Preset „{name}“ entfernt",
   "AGENT_PRESET_NAME_TAKEN": "Ein Preset namens „{name}“ existiert bereits. Benennen Sie zuerst den Agenten um.",
   "AGENT_PRESET_SAVE_FAILED": "Das Preset konnte nicht gespeichert werden.",
-  "AGENT_PRESET_ICON_FAILED": "Dieses Bild konnte nicht gelesen werden."
+  "AGENT_PRESET_ICON_FAILED": "Dieses Bild konnte nicht gelesen werden.",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "Installation läuft",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "Ausschalten, um alle optionalen Komponenten in dieser Gruppe zu deaktivieren",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "Einschalten, um alle optionalen Komponenten in dieser Gruppe zu aktivieren",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "Externe Sprach-Endpunkte",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "Text-zu-Sprache-Endpunkt",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "Sprache-zu-Text-Endpunkt"
 }

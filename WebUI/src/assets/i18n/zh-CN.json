@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "已移除预设“{name}”",
   "AGENT_PRESET_NAME_TAKEN": "已存在名为“{name}”的预设。请先重命名智能体。",
   "AGENT_PRESET_SAVE_FAILED": "无法保存预设。",
-  "AGENT_PRESET_ICON_FAILED": "无法读取该图片。"
+  "AGENT_PRESET_ICON_FAILED": "无法读取该图片。",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "正在安装",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "关闭以禁用此组中的所有可选组件",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "开启以启用此组中的所有可选组件",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "外部语音端点",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "文本转语音端点",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "语音转文本端点"
 }

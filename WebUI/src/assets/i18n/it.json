@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "Preset «{name}» rimosso",
   "AGENT_PRESET_NAME_TAKEN": "Esiste già un preset chiamato «{name}». Rinomina prima l’agente.",
   "AGENT_PRESET_SAVE_FAILED": "Impossibile salvare il preset.",
-  "AGENT_PRESET_ICON_FAILED": "Impossibile leggere l’immagine."
+  "AGENT_PRESET_ICON_FAILED": "Impossibile leggere l’immagine.",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "Installazione in corso",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "Disattiva per disabilitare tutti i componenti opzionali di questo gruppo",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "Attiva per abilitare tutti i componenti opzionali di questo gruppo",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "Endpoint vocali esterni",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "Endpoint da testo a voce",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "Endpoint da voce a testo"
 }

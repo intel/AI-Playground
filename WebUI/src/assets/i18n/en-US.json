@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "Removed the preset “{name}”",
   "AGENT_PRESET_NAME_TAKEN": "A preset named “{name}” already exists. Rename the agent first.",
   "AGENT_PRESET_SAVE_FAILED": "Could not save the preset.",
-  "AGENT_PRESET_ICON_FAILED": "Could not read that image."
+  "AGENT_PRESET_ICON_FAILED": "Could not read that image.",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "Installation in progress",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "Toggle off to disable every optional component in this group",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "Toggle on to enable every optional component in this group",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "External speech endpoints",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "Text to Speech endpoint",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "Speech to Text endpoint"
 }

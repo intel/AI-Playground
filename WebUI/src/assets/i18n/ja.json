@@ -963,5 +963,11 @@
   "AGENT_PRESET_REMOVED": "プリセット「{name}」を削除しました",
   "AGENT_PRESET_NAME_TAKEN": "「{name}」という名前のプリセットは既にあります。先にエージェントの名前を変更してください。",
   "AGENT_PRESET_SAVE_FAILED": "プリセットを保存できませんでした。",
-  "AGENT_PRESET_ICON_FAILED": "その画像を読み込めませんでした。"
+  "AGENT_PRESET_ICON_FAILED": "その画像を読み込めませんでした。",
+  "SETUP_WIZARD_INSTALLATION_IN_PROGRESS": "インストール中",
+  "SETUP_WIZARD_GROUP_TOGGLE_OFF": "オフにすると、このグループのすべてのオプションコンポーネントが無効になります",
+  "SETUP_WIZARD_GROUP_TOGGLE_ON": "オンにすると、このグループのすべてのオプションコンポーネントが有効になります",
+  "SETTINGS_BASIC_EXTERNAL_SPEECH_ENDPOINTS": "外部音声エンドポイント",
+  "SETTINGS_BASIC_TTS_ENDPOINT_LABEL": "テキスト読み上げエンドポイント",
+  "SETTINGS_BASIC_STT_ENDPOINT_LABEL": "音声テキスト変換エンドポイント"
 }
