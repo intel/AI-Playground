@@ -148,6 +148,9 @@ afterAll(async () => {
   await manager.shutdownAgentMode()
 })
 
+// A real Pi session reaches its first tool call well past waitFor's 1 s default on a busy runner.
+const SESSION_START = { timeout: 10_000 }
+
 let workspace: string
 
 beforeEach(() => {
@@ -198,7 +201,7 @@ describe('a Paused Session', () => {
   it('gives up its place while the user is asked, and continues on its own model after', async () => {
     const turnA = crypto.randomUUID()
     const runA = manager.startAgentTurn(turnA, 'say hi', configFor('aipg-agent-a', 'model-a', true))
-    await vi.waitFor(() => expect(asks).toHaveLength(1))
+    await vi.waitFor(() => expect(asks).toHaveLength(1), SESSION_START)
 
     const turnB = crypto.randomUUID()
     const runB = manager.startAgentTurn(
@@ -254,7 +257,7 @@ describe('a Paused Session', () => {
   it('says what it waits for, and stops saying it once running again', async () => {
     const turnA = crypto.randomUUID()
     const runA = manager.startAgentTurn(turnA, 'say hi', configFor('aipg-agent-a', 'model-a', true))
-    await vi.waitFor(() => expect(asks).toHaveLength(1))
+    await vi.waitFor(() => expect(asks).toHaveLength(1), SESSION_START)
     const reasons = () =>
       events.flatMap((event) =>
         event.type === 'agent-turn-state' && event.turnId === turnA
@@ -300,7 +303,7 @@ describe('a Paused Session', () => {
   it('ends when stopped while paused, letting the queue move on', async () => {
     const turnA = crypto.randomUUID()
     const runA = manager.startAgentTurn(turnA, 'say hi', configFor('aipg-agent-a', 'model-a', true))
-    await vi.waitFor(() => expect(asks).toHaveLength(1))
+    await vi.waitFor(() => expect(asks).toHaveLength(1), SESSION_START)
     const consent = permissions.requestDownloadConsent([{ repo_id: 'voice' }]).catch(() => {})
     const remote = await nextPrompt('is-remote')
     promptAdapter.handlePermissionsPromptResponse({ requestId: remote.requestId, result: false })

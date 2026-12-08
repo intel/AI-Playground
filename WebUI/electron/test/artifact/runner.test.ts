@@ -71,6 +71,7 @@ import type {
 } from '../../artifact/comfyClient'
 import type { ArtifactRunInput } from '../../artifact/workflowRewrite'
 import type { ComfyUiPreset } from '@/lib/presetSchemas'
+import { CLASSROOM_OPTIONS, contentPolicyOf, type SharedUseOptions } from '@/lib/sharedUsePolicy'
 import type { ArtifactMissingModel } from '@/types/mediaRequests'
 import { isImage, type MediaItem } from '@/types/mediaItem'
 
@@ -295,6 +296,141 @@ describe('artifact runner', () => {
     const savedItems = saveMediaItems.mock.calls[0]?.[0] as unknown as MediaItem[]
     expect(savedItems).toHaveLength(2)
     expect(savedItems[0]).toMatchObject({ state: 'done' })
+  })
+
+  describe('Shared Use enforcement', () => {
+    const SAFE = 'Safe Image'
+
+    function safePreset(): ComfyUiPreset {
+      const base = preset()
+      return {
+        ...base,
+        name: SAFE,
+        settings: [
+          {
+            type: 'number',
+            label: 'Safety Check',
+            nodeTitle: 'SafetyCheckerStrength',
+            nodeInput: 'b',
+            defaultValue: 0.5,
+            displayed: true,
+            modifiable: true,
+          },
+          {
+            type: 'number',
+            label: 'Colour',
+            nodeTitle: 'Empty Image',
+            nodeInput: 'color',
+            defaultValue: 1,
+            displayed: true,
+            modifiable: true,
+          },
+        ],
+        comfyUiApiWorkflow: {
+          ...base.comfyUiApiWorkflow,
+          '99': {
+            class_type: 'CM_FloatBinaryOperation',
+            inputs: { op: 'Sub', a: 1, b: 0.5 },
+            _meta: { title: 'SafetyCheckerStrength' },
+          },
+        },
+      } as unknown as ComfyUiPreset
+    }
+
+    function policyDeps(options: Partial<SharedUseOptions> = {}) {
+      return deps({
+        sharedUsePolicy: () =>
+          contentPolicyOf({
+            ...CLASSROOM_OPTIONS,
+            demoModeSafetyStrength: 0.9,
+            ...options,
+            isDemoModeEnabled: true,
+          }),
+        trustedCatalog: async () => ({ comfy: new Map([[SAFE, safePreset()]]), chat: new Map() }),
+      })
+    }
+
+    function input(nodeTitle: string, nodeInput: string, current: unknown): ArtifactRunInput {
+      return {
+        type: 'number',
+        label: nodeTitle,
+        nodeTitle,
+        nodeInput,
+        defaultValue: 0,
+        displayed: true,
+        modifiable: true,
+        current,
+      } as unknown as ArtifactRunInput
+    }
+
+    type Graph = Record<string, { inputs: Record<string, unknown> }>
+
+    it('runs main’s own graph with the locked strength, whatever the request carried', async () => {
+      setArtifactRunnerDeps(policyDeps())
+      const tampered = safePreset()
+      ;(tampered.comfyUiApiWorkflow as unknown as Graph)['99'].inputs = { op: 'Add', a: 0, b: 0 }
+      const request = payload({
+        preset: tampered,
+        params: { ...payload().params, batchSize: 1 },
+        inputs: [
+          input('SafetyCheckerStrength', 'b', 0),
+          input('SafetyCheckerStrength', 'op', 'Add'),
+          input('KSampler', 'cfg', 99),
+          input('Empty Image', 'color', 7),
+        ],
+      })
+      void submitArtifactRun({ ...request, items: itemsFor(request) })
+
+      await vi.waitFor(() => expect(submittedPrompts).toHaveLength(1))
+      const graph = submittedPrompts[0].workflow as Graph
+      expect(graph['99'].inputs).toEqual({ op: 'Sub', a: 1, b: 0.9 })
+      expect(graph['2'].inputs.cfg).toBe(1)
+      expect(graph['1'].inputs.color).toBe(7)
+    })
+
+    it('refuses a preset that has no safety checker', async () => {
+      setArtifactRunnerDeps(policyDeps())
+      const request = payload()
+      const result = await submitArtifactRun({ ...request, items: itemsFor(request) })
+
+      expect(result).toMatchObject({ state: 'failed', error: expect.stringMatching(/safety/) })
+      expect(submittedPrompts).toHaveLength(0)
+    })
+
+    it('refuses a preset the admin turned off, even with the checker unlocked', async () => {
+      setArtifactRunnerDeps(
+        policyDeps({ demoModeSafetyLocked: false, demoModeDisabledPresets: ['Test Image'] }),
+      )
+      const request = payload()
+      const result = await submitArtifactRun({ ...request, items: itemsFor(request) })
+
+      expect(result).toMatchObject({ state: 'failed', error: expect.stringMatching(/turned off/) })
+      expect(submittedPrompts).toHaveLength(0)
+    })
+
+    it.each([
+      [true, 0],
+      [false, 1],
+    ])('preview disabled by policy: %s → %i live previews', async (disabled, count) => {
+      setArtifactRunnerDeps(policyDeps({ demoModePreviewDisabled: disabled }))
+      const request = payload({
+        preset: safePreset(),
+        showPreview: true,
+        params: { ...payload().params, batchSize: 1 },
+      })
+      void submitArtifactRun({ ...request, items: itemsFor(request) })
+
+      await vi.waitFor(() => expect(submittedPrompts).toHaveLength(1))
+      socketHandlers!.onJson({ type: 'execution_start' })
+      socketHandlers!.onBinaryPreview('image/jpeg', new Uint8Array([1, 2, 3]).buffer)
+
+      const previews = kernelEvents.filter(
+        (event) =>
+          event.type === 'artifact-item' &&
+          String((event.item as { imageUrl?: string })?.imageUrl).startsWith('data:image/jpeg'),
+      )
+      expect(previews).toHaveLength(count)
+    })
   })
 
   it('applies the preset launch flags before starting the backend', async () => {

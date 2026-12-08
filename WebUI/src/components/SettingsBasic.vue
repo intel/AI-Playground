@@ -292,7 +292,7 @@
       </div>
       <div class="flex flex-col pt-5">
         <button
-          :disabled="demoMode.enabled"
+          :disabled="demoMode.lockSettings"
           @click="openSetupWizard"
           class="bg-primary hover:bg-primary/80 px-3 py-1.5 rounded-lg text-sm disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed"
         >
@@ -497,7 +497,7 @@ async function loadPresetsFromIntel() {
 }
 
 function openSetupWizard() {
-  if (demoMode.enabled) return
+  if (demoMode.lockSettings) return
   setupWizardStore.openWizard()
 }
 </script>

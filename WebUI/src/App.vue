@@ -33,7 +33,7 @@
         class="self-center"
       />
       <button
-        v-if="showDebugSettings && !demoMode.enabled"
+        v-if="showDebugSettings && !demoMode.lockSettings"
         :title="languages.COM_SETTINGS"
         @click="
           () => {
@@ -71,13 +71,13 @@
         ?
       </button>
       <button
-        v-if="!demoMode.enabled"
+        v-if="!demoMode.kiosk"
         :title="languages.COM_MINI"
         @click="miniWindow"
         class="svg-icon i-mini w-6 h-6"
       ></button>
       <button
-        v-if="!demoMode.enabled"
+        v-if="!demoMode.kiosk"
         :title="fullscreen ? languages.COM_FULLSCREEN_EXIT : languages.COM_FULLSCREEN"
         @click="toggleFullScreen"
         class="svg-icon w-6 h-6"
@@ -563,7 +563,7 @@ watch(
     // The prompt store isn't persisted, so the app boots in chat mode while the
     // active preset comes back from disk — and an agent preset means Agent Mode.
     presetSwitching.syncModeWithActivePreset()
-    if (demoMode.enabled) {
+    if (demoMode.guidance) {
       void demoMode.applyExplicitDefaults()
       window.setTimeout(startTour, 2200)
     }

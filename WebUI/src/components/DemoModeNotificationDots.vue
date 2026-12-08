@@ -1,5 +1,5 @@
 <template>
-  <template v-if="demoMode.enabled">
+  <template v-if="demoMode.guidance">
     <DemoModeNotificationDot
       v-for="buttonId in demoMode.notificationDotButtonIds"
       :key="buttonId"

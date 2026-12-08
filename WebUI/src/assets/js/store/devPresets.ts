@@ -11,13 +11,17 @@ import type { Preset } from './presets'
 import { useDeveloperSettings } from './developerSettings'
 import { developerMode } from './debugSettings'
 import { devPresets } from '@/lib/devPresetWorkflows'
+import { applySharedUsePolicy, type SharedUseContentPolicy } from '@/lib/sharedUsePolicy'
 
 export { buildDummyGlb, devPresets, DEV_PRESET_NAMES } from '@/lib/devPresetWorkflows'
 
 /** Appends the dev-only dummy presets to a freshly loaded preset list. */
-export function withDevPresets(presets: Preset[]): Preset[] {
+export function withDevPresets(
+  presets: Preset[],
+  policy: SharedUseContentPolicy | null = null,
+): Preset[] {
   if (!developerMode()) return presets
-  return [...presets, ...devPresets]
+  return [...presets, ...applySharedUsePolicy(devPresets, policy)]
 }
 
 /**

@@ -29,6 +29,7 @@ import { usePermissionGrants } from './assets/js/store/permissionGrants'
 import { startQueueActivityProjection } from './lib/queueActivityProjection'
 import { startNotificationConfigPush } from './lib/notificationConfigPush'
 import { startKernelLedgerProjection } from './lib/kernelLedgerProjection'
+import { isEphemeralSession, pickSharedUseOptions } from './lib/sharedUsePolicy'
 
 const [settings, initialPage] = await Promise.all([
   window.electronAPI.getDemoModeSettings(),
@@ -40,7 +41,8 @@ const [settings, initialPage] = await Promise.all([
   // model and dummy workflows are in it.
   initDebugSettings(),
 ])
-window.__AIPG_DEMO_MODE__ = settings.isDemoModeEnabled
+window.__AIPG_DEMO_MODE__ = isEphemeralSession(settings)
+window.__AIPG_SHARED_USE__ = settings.isDemoModeEnabled ? pickSharedUseOptions(settings) : null
 
 const app = createApp(App)
 const pinia = createPinia()

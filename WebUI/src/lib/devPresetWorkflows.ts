@@ -66,6 +66,29 @@ const sourceImageSetting = {
   nodeInput: 'image',
 }
 
+/**
+ * A stand-in for the real presets' `SafetyCheckerStrength` node so the dummies stay visible
+ * while Shared Use locks the safety checker. It is unconnected, so ComfyUI never runs it.
+ */
+const safetyStandInSetting = {
+  type: 'number' as const,
+  label: 'Safety Checker Strength',
+  displayed: true,
+  modifiable: true,
+  defaultValue: 0.5,
+  min: 0,
+  max: 1,
+  step: 0.05,
+  nodeTitle: 'SafetyCheckerStrength',
+  nodeInput: 'value',
+}
+
+const safetyStandInNode = {
+  class_type: 'PrimitiveFloat',
+  inputs: { value: 0.5 },
+  _meta: { title: 'SafetyCheckerStrength' },
+}
+
 /** Small resolutions only: the point is speed, not pixels. */
 const dummyResolutionConfig = {
   megapixels: [
@@ -113,6 +136,7 @@ const dummyImagePreset: ComfyUiPreset = {
       nodeTitle: 'Empty Image',
       nodeInput: 'color',
     },
+    safetyStandInSetting,
   ],
   comfyUiApiWorkflow: {
     '1': {
@@ -125,6 +149,7 @@ const dummyImagePreset: ComfyUiPreset = {
       inputs: { filename_prefix: 'AIPG_DummyImage', images: ['1', 0] },
       _meta: { title: 'Save Image' },
     },
+    '99': safetyStandInNode,
   },
 }
 
@@ -222,7 +247,13 @@ const dummyEditPreset: ComfyUiPreset = {
   requiredCustomNodes: [],
   requiredPythonPackages: [],
   requiredModels: [],
-  settings: [promptSetting, seedSetting, batchSizeSetting, sourceImageSetting],
+  settings: [
+    promptSetting,
+    seedSetting,
+    batchSizeSetting,
+    sourceImageSetting,
+    safetyStandInSetting,
+  ],
   comfyUiApiWorkflow: {
     '1': {
       class_type: 'LoadImage',
@@ -239,6 +270,7 @@ const dummyEditPreset: ComfyUiPreset = {
       inputs: { filename_prefix: 'AIPG_DummyEdit', images: ['2', 0] },
       _meta: { title: 'Save Image' },
     },
+    '99': safetyStandInNode,
   },
 }
 

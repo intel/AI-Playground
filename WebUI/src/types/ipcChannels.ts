@@ -23,6 +23,7 @@ import type { ComputeSnapshot, ProbeReport } from './computeMetrics'
 import type { LlamaCppVramInputs } from '../lib/vram/types'
 import type { ConversationBootstrap, ConversationSaveRequest } from './conversationIpc'
 import type { DemoConfigSaveResult, DemoConfigUpdate } from './demoModeIpc'
+import type { SharedUsePresetEntry } from '../lib/sharedUsePolicy'
 import type { HomeAgentInboundMessage } from './homeAgentIpc'
 import type { KernelEvent, KernelSnapshot, PauseReason } from './kernelEvents'
 import type { CloseAnswerPayload, CloseAskPayload, InFlightWorkItem } from './lifecycleIpc'
@@ -1454,6 +1455,13 @@ export const CHANNELS = {
     owner: 'main',
     args: [] as unknown as readonly [DemoConfigUpdate],
     result: null as unknown as DemoConfigSaveResult,
+  },
+  /** Every installed preset, unfiltered by the Shared Use policy, for the setup page's list. */
+  'demoMode:listPresets': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as const,
+    result: null as unknown as SharedUsePresetEntry[],
   },
   /** Restart the app so a newly enabled Demo Mode starts as on any Demo Mode launch. */
   'demoMode:restart': {

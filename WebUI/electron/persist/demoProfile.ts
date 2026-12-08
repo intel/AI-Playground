@@ -10,6 +10,20 @@ const SamplePromptSchema = z.object({
   presetName: z.string().optional(),
 })
 
+const SettingOverrideSchema = z.object({
+  defaultValue: z.unknown().optional(),
+  modifiable: z.boolean().optional(),
+  displayed: z.boolean().optional(),
+})
+
+/** Per preset, per setting label: applied to the preset files only while Shared Use guidance is on. */
+const PresetOverridesSchema = z.record(
+  z.string(),
+  z.object({ settings: z.record(z.string(), SettingOverrideSchema).default({}) }),
+)
+
+export type DemoPresetOverrides = z.infer<typeof PresetOverridesSchema>
+
 export const DemoProfileSchema = z.object({
   defaults: z.object({
     chatPreset: z.string(),
@@ -23,6 +37,7 @@ export const DemoProfileSchema = z.object({
     .array(z.enum(['chat', 'imageGen', 'imageEdit', 'video']))
     .default(['chat', 'imageGen', 'imageEdit', 'video']),
   notificationDotButtons: z.array(z.string()).default([]),
+  presetOverrides: PresetOverridesSchema.default({}),
 })
 
 export type DemoProfile = z.infer<typeof DemoProfileSchema>

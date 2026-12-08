@@ -1,5 +1,5 @@
 import { acceptHMRUpdate, defineStore } from 'pinia'
-import { isDemoModeActive } from '../demoAwareStorage'
+import { sharedUseOptions } from '../demoAwareStorage'
 import { updateLocalSettingsReported } from '@/lib/localSettingsUpdate'
 import { allowsToolCalling } from '@/lib/toolCallingPolicy'
 
@@ -10,9 +10,14 @@ export const useProductMode = defineStore('productMode', () => {
     () => (hardwareRecommendation.value?.hasNvidiaGpu ?? false) === true,
   )
   const isNvidiaModeSelected = computed(() => productMode.value === 'nvidia')
-  const toolCallingAllowed = computed(() =>
-    allowsToolCalling({ isDemoModeEnabled: isDemoModeActive(), productMode: productMode.value }),
-  )
+  const toolCallingAllowed = computed(() => {
+    const sharedUse = sharedUseOptions()
+    return allowsToolCalling({
+      isDemoModeEnabled: sharedUse !== null,
+      demoModeToolCallingDisabled: sharedUse?.demoModeToolCallingDisabled,
+      productMode: productMode.value,
+    })
+  })
 
   async function hydrateFromMain() {
     try {

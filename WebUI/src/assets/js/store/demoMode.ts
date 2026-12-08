@@ -6,6 +6,11 @@ import { applyDemoModeExplicitDefaults } from './demoModeDefaults'
 import { createAppError } from '@/assets/js/errors/appError'
 import { isHashedDemoPasscode, verifyDemoPasscode } from '@/lib/demoPasscode'
 import { FALLBACK_SAMPLE_PROMPTS } from '@/lib/demoSamplePrompts'
+import {
+  pickSharedUseOptions,
+  TRADE_SHOW_OPTIONS,
+  type SharedUseOptions,
+} from '@/lib/sharedUsePolicy'
 import type { DemoConfigUpdate } from '@/types/demoModeIpc'
 import type { IpcFail, IpcOk } from '@/types/ipcChannels'
 
@@ -59,7 +64,7 @@ function createInitialVisitedState(
 export type DemoModeSetup = {
   enabled: boolean
   resetInSeconds: number | null
-  promptDisabled: boolean
+  options: SharedUseOptions
 }
 
 type ExplicitDefaultsState = 'idle' | 'applying' | 'applied'
@@ -110,7 +115,7 @@ export const useDemoMode = defineStore('demoMode', () => {
   }
 
   function triggerFirstTimeHelp(buttonId: DemoButtonId): boolean {
-    if (!enabled.value) return false
+    if (!guidance.value) return false
     if (isVisited(buttonId)) return false
     markAsVisited(buttonId)
     driverJsRef?.triggerFirstTimeHelp(buttonId)
@@ -136,9 +141,17 @@ export const useDemoMode = defineStore('demoMode', () => {
   }
 
   const resetInSeconds = ref<null | number>(null)
-  const promptDisabled = ref(false)
+  const options = ref<SharedUseOptions>({ ...TRADE_SHOW_OPTIONS })
   /** Disable Prompt: the prompt box only takes the profile's sample prompts. */
-  const promptLocked = computed(() => enabled.value && promptDisabled.value)
+  const promptLocked = computed(() => enabled.value && options.value.demoModePromptDisabled)
+  /** Tour, first-click help, notification dots, the badge, forced defaults and preloaded images. */
+  const guidance = computed(() => enabled.value && options.value.demoModeGuidance)
+  const showSamplePrompts = computed(() => enabled.value && options.value.demoModeSamplePrompts)
+  const kiosk = computed(() => enabled.value && options.value.demoModeKiosk)
+  /** Setup wizard, DevTools, the blocked settings sections and product mode. */
+  const lockSettings = computed(() => enabled.value && options.value.demoModeLockSettings)
+  const allowAttachments = computed(() => !enabled.value || options.value.demoModeAllowAttachments)
+  const ephemeral = computed(() => enabled.value && options.value.demoModeEphemeral)
   const passcode = ref('')
   const hasPasscode = computed(() => passcode.value.length > 0)
   const source = ref<DemoModeSettings['source']>('user')
@@ -150,15 +163,15 @@ export const useDemoMode = defineStore('demoMode', () => {
       return {
         enabled: enabled.value,
         resetInSeconds: resetInSeconds.value,
-        promptDisabled: promptDisabled.value,
+        options: { ...options.value },
       }
     return policyPresent.value
       ? {
           enabled: true,
           resetInSeconds: resetInSeconds.value,
-          promptDisabled: promptDisabled.value,
+          options: { ...options.value },
         }
-      : { enabled: false, resetInSeconds: null, promptDisabled: false }
+      : { enabled: false, resetInSeconds: null, options: { ...TRADE_SHOW_OPTIONS } }
   })
   const policyPasscodeUnhashed = computed(
     () => policyPresent.value && hasPasscode.value && !isHashedDemoPasscode(passcode.value),
@@ -173,7 +186,7 @@ export const useDemoMode = defineStore('demoMode', () => {
     enabled.value = res.isDemoModeEnabled
     profile.value = res.profile ?? null
     resetInSeconds.value = res.demoModeResetInSeconds
-    promptDisabled.value = res.demoModePromptDisabled
+    options.value = pickSharedUseOptions(res)
     passcode.value = res.demoModePasscode ?? ''
     source.value = res.source
     sharedInstall.value = res.sharedInstall
@@ -255,7 +268,7 @@ export const useDemoMode = defineStore('demoMode', () => {
   }
 
   async function applyExplicitDefaults() {
-    if (!enabled.value || explicitDefaultsState.value !== 'idle') return
+    if (!guidance.value || explicitDefaultsState.value !== 'idle') return
 
     explicitDefaultsState.value = 'applying'
     try {
@@ -309,8 +322,10 @@ export const useDemoMode = defineStore('demoMode', () => {
   async function saveConfig(
     update: DemoConfigUpdate,
   ): Promise<{ enteredDemoMode: boolean } | null> {
+    // The update can carry the setup draft's reactive preset list, which IPC cannot clone.
+    const plain = JSON.parse(JSON.stringify(update)) as DemoConfigUpdate
     const result = await callDemoModeRow(
-      () => window.electronAPI.demoMode.save(update),
+      () => window.electronAPI.demoMode.save(plain),
       'demo-mode/save-failed',
       'DEMO_MODE_SAVE_FAILED',
     )
@@ -347,8 +362,14 @@ export const useDemoMode = defineStore('demoMode', () => {
     policyPasscodeUnhashed,
     savedPasscodeKeepable,
     resetInSeconds,
-    promptDisabled,
+    options,
     promptLocked,
+    guidance,
+    showSamplePrompts,
+    kiosk,
+    lockSettings,
+    allowAttachments,
+    ephemeral,
     cancelReset,
     resetDemo,
     refreshFromMainConfig,

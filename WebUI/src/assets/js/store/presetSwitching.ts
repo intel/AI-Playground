@@ -162,7 +162,7 @@ export const usePresetSwitching = defineStore('presetSwitching', () => {
         preset.type === 'comfy' &&
         (HIGH_MEMORY_PRESETS.has(presetName) || VIDEO_VRAM_PRESETS.has(presetName))
       const shouldShowMemoryAlert =
-        isGatedMemoryPreset && !demoMode.enabled && !options.skipMemoryAlert
+        isGatedMemoryPreset && !demoMode.guidance && !options.skipMemoryAlert
 
       if (shouldShowMemoryAlert) {
         const message = HIGH_MEMORY_PRESETS.has(presetName)

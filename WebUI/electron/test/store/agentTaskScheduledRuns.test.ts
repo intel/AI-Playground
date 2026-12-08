@@ -129,7 +129,7 @@ vi.mock('@/assets/js/store/developerSettings', () => ({
   useDeveloperSettings: () => ({ keepModelsLoaded: false }),
 }))
 
-const demo = vi.hoisted(() => ({ enabled: false }))
+const demo = vi.hoisted(() => ({ ephemeral: false }))
 vi.mock('@/assets/js/store/demoMode', () => ({ useDemoMode: () => demo }))
 
 const errorsReport = vi.hoisted(() => vi.fn())
@@ -214,7 +214,7 @@ beforeEach(() => {
   seq = 10
   storedTasks = []
   missingModels.list = []
-  demo.enabled = false
+  demo.ephemeral = false
   activePreset.state!.preset = AGENT
   activePreset.list = [AGENT, IMAGE_GEN]
   const storage = new Map<string, string>()
@@ -936,8 +936,8 @@ describe('a Schedule that must not fire', () => {
     expect(startTurn).not.toHaveBeenCalled()
   })
 
-  it('never fires in demo mode', async () => {
-    demo.enabled = true
+  it('never fires in an ephemeral Shared Use session', async () => {
+    demo.ephemeral = true
     const { agentMode } = await readyStores(scheduledTask('t1'))
     const sessionsBefore = Object.keys(agentMode.sessions)
 
@@ -1238,8 +1238,8 @@ describe('reporting In-flight Work to the close question', () => {
 
     expect(lastReport()).toEqual([])
   })
-  it('reports nothing for Schedules in demo mode, where they never fire', async () => {
-    demo.enabled = true
+  it('reports nothing for Schedules in an ephemeral session, where they never fire', async () => {
+    demo.ephemeral = true
     await readyStores(scheduledTask('t1'))
     await settleMicrotasks()
 

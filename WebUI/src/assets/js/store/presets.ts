@@ -6,6 +6,7 @@ import { useBackendServices } from './backendServices'
 import { withDevPresets } from './devPresets'
 import { useProductMode } from './productMode'
 import { currentPresetName, renamePresetKeys } from '@/lib/presetRenames'
+import { contentPolicyOf } from '@/lib/sharedUsePolicy'
 import {
   applyVariant,
   getFirstVariantName,
@@ -275,6 +276,10 @@ export const usePresets = defineStore(
     // Preset Loading
     // ========================================================================
 
+    async function sharedUsePolicy() {
+      return contentPolicyOf(await window.electronAPI.getDemoModeSettings())
+    }
+
     async function loadPresetsFromFiles(): Promise<void> {
       try {
         const presetFiles = await window.electronAPI.reloadPresets()
@@ -302,7 +307,7 @@ export const usePresets = defineStore(
         }
 
         console.log('validatedPresets', validatedPresets)
-        presets.value = withDevPresets(validatedPresets)
+        presets.value = withDevPresets(validatedPresets, await sharedUsePolicy())
         console.log(`Loaded ${validatedPresets.length} presets from files`)
       } catch (error) {
         console.error('Failed to load presets from files:', error)
@@ -403,7 +408,7 @@ export const usePresets = defineStore(
         })(),
       ])
       // Update the array only once to avoid multiple reactive triggers
-      presets.value = withDevPresets([...builtInPresets, ...userPresets])
+      presets.value = withDevPresets([...builtInPresets, ...userPresets], await sharedUsePolicy())
       return syncResponse
     }
 

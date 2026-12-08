@@ -13,6 +13,7 @@ import { usePresetSwitching } from './presetSwitching'
 import { useSpeechToText } from './speechToText'
 import { useTextToSpeech } from './textToSpeech'
 import { useDemoMode, type DemoModeSetup } from './demoMode'
+import { normalizeSharedUseOptions, type SharedUseOptions } from '@/lib/sharedUsePolicy'
 import { useHomeAgent } from './homeAgent'
 import { useCloudMode } from './cloudMode'
 import { CHANNELS } from './channels/channelRegistry'
@@ -807,7 +808,7 @@ export const useSetupWizard = defineStore('setupWizard', () => {
   }
 
   async function openWizard() {
-    if (demoMode.enabled) return
+    if (demoMode.lockSettings) return
     await restoreDisabledBackends()
     if (!productModeStore.hardwareRecommendation) {
       await productModeStore.detectRecommendation()
@@ -1028,7 +1029,7 @@ export const useSetupWizard = defineStore('setupWizard', () => {
         isDemoModeEnabled: draft.enabled,
         demoModePasscode: draft.passcodeHash,
         demoModeResetInSeconds: draft.resetInSeconds,
-        demoModePromptDisabled: draft.promptDisabled,
+        ...draft.options,
       })
       if (!saved) return
       demoModeDraft.value = null
@@ -1164,14 +1165,14 @@ export const useSetupWizard = defineStore('setupWizard', () => {
   function applyDemoModeSetup(values: {
     passcodeHash?: string
     resetInSeconds: number | null
-    promptDisabled: boolean
+    options: SharedUseOptions
   }) {
     const current = demoModeView.value
     demoModeDraft.value = {
       enabled: current.enabled || demoModeSetupEnabling.value,
       passcodeHash: values.passcodeHash ?? current.passcodeHash,
       resetInSeconds: values.resetInSeconds,
-      promptDisabled: values.promptDisabled,
+      options: normalizeSharedUseOptions(values.options),
     }
     demoModeSetupEnabling.value = false
     wizardPage.value = 'main'

@@ -180,7 +180,7 @@ export const useAgentTasks = defineStore('agentTasks', () => {
   }
 
   function tickSchedules(): void {
-    if (demoMode.enabled || schedulesHeld) return
+    if (demoMode.ephemeral || schedulesHeld) return
     const now = Date.now()
     for (const task of tasks.value) {
       if (!isDue(task, now) || deleting.has(task.id)) continue

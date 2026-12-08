@@ -17,7 +17,7 @@
           :title="'Megapixels'"
           :value="megaPixelsIndex.toString()"
           :items="megaPixelsDropdownItems"
-          :disabled="props.disabled || demoMode.enabled"
+          :disabled="props.disabled || demoMode.lockSettings"
           @change="
             (value) => {
               megaPixelsIndex = parseInt(value)
@@ -107,7 +107,7 @@
             type="number"
             min="1"
             class="w-full rounded-lg bg-input border border-border text-foreground py-1 px-2 text-center focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-            :disabled="props.disabled || demoMode.enabled"
+            :disabled="props.disabled || demoMode.lockSettings"
           />
           <span class="text-muted-foreground">×</span>
           <input
@@ -115,7 +115,7 @@
             type="number"
             min="1"
             class="w-full rounded-lg bg-input border border-border text-foreground py-1 px-2 text-center focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-            :disabled="props.disabled || demoMode.enabled"
+            :disabled="props.disabled || demoMode.lockSettings"
           />
         </div>
       </div>

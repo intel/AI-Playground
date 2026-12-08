@@ -174,6 +174,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     enter: () => invoke('demoMode:enter'),
     save: (update: DemoConfigUpdate) => invoke('demoMode:save', update),
     restart: () => invoke('demoMode:restart'),
+    listPresets: () => invoke('demoMode:listPresets'),
   },
   safeStorage: {
     isEncryptionAvailable: () => invoke('safeStorage:isEncryptionAvailable'),

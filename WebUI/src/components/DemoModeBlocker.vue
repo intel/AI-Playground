@@ -19,7 +19,7 @@ import { useDemoMode } from '@/assets/js/store/demoMode'
 import * as toast from '@/assets/js/toast'
 
 const demoMode = useDemoMode()
-const isBlocked = computed(() => demoMode.enabled)
+const isBlocked = computed(() => demoMode.lockSettings)
 
 function showBlockedToast() {
   toast.show('Clicking this feature is disabled during demo.')

@@ -32,6 +32,15 @@ describe('DemoProfileSchema', () => {
     expect(result.samplePrompts).toEqual([])
     expect(result.enabledModes).toEqual(['chat', 'imageGen', 'imageEdit', 'video'])
     expect(result.notificationDotButtons).toEqual([])
+    expect(result.presetOverrides).toEqual({})
+  })
+
+  it('parses per-preset setting overrides', () => {
+    const result = DemoProfileSchema.parse({
+      defaults: { chatPreset: 'A', chatModel: 'B' },
+      presetOverrides: { Inpaint: { settings: { 'Input Image': { modifiable: false } } } },
+    })
+    expect(result.presetOverrides.Inpaint.settings['Input Image']).toEqual({ modifiable: false })
   })
 
   it('rejects missing required fields', () => {

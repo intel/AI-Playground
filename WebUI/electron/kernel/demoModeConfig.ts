@@ -4,6 +4,15 @@ import type { DemoConfigSaveResult } from '@/types/demoModeIpc'
 import { DemoConfigUpdateSchema, type DemoConfigUpdate } from '@/types/demoModeIpc'
 import { isHashedDemoPasscode } from '@/lib/demoPasscode'
 import {
+  normalizeSharedUseOptions,
+  pickSharedUseOptions,
+  SHARED_USE_OPTION_KEYS,
+  SharedUseOptionsSchema,
+  TRADE_SHOW_OPTIONS,
+  type SharedUseOptionKey,
+  type SharedUseOptions,
+} from '@/lib/sharedUsePolicy'
+import {
   runElevatedRegistryChanges,
   type ElevatedRegistryRunner,
   type RegistryValueChange,
@@ -14,17 +23,36 @@ import type { LocalSettings } from './localSettings'
 
 export type DemoModeValues = Pick<
   LocalSettings,
-  'isDemoModeEnabled' | 'demoModeResetInSeconds' | 'demoModePasscode' | 'demoModePromptDisabled'
->
+  'isDemoModeEnabled' | 'demoModeResetInSeconds' | 'demoModePasscode'
+> &
+  SharedUseOptions
 
 export type DemoConfigSource = 'policy' | 'user'
 
-const DEMO_MODE_KEYS = [
+const DEMO_MODE_KEYS: (keyof DemoModeValues)[] = [
   'isDemoModeEnabled',
   'demoModePasscode',
   'demoModeResetInSeconds',
-  'demoModePromptDisabled',
-] as const satisfies readonly (keyof DemoModeValues)[]
+  ...SHARED_USE_OPTION_KEYS,
+]
+
+type RegistryEncoding = 'flag' | 'percent' | 'json' | 'text'
+
+const OPTION_ENCODING: Record<SharedUseOptionKey, RegistryEncoding> = {
+  demoModeTemplate: 'text',
+  demoModePromptDisabled: 'flag',
+  demoModeKiosk: 'flag',
+  demoModeLockSettings: 'flag',
+  demoModeAllowAttachments: 'flag',
+  demoModeSafetyLocked: 'flag',
+  demoModeSafetyStrength: 'percent',
+  demoModePreviewDisabled: 'flag',
+  demoModeToolCallingDisabled: 'flag',
+  demoModeDisabledPresets: 'json',
+  demoModeGuidance: 'flag',
+  demoModeSamplePrompts: 'flag',
+  demoModeEphemeral: 'flag',
+}
 
 export type EffectiveDemoConfig = DemoModeValues & {
   source: DemoConfigSource
@@ -50,6 +78,33 @@ const productionProbe = (): DemoConfigProbe => ({
   registryStdout: process.platform === 'win32' ? readInstallRegistryStdout() : null,
 })
 
+function decodeOption(encoding: RegistryEncoding, value: string | number | undefined): unknown {
+  if (value === undefined) return undefined
+  if (encoding === 'flag') return typeof value === 'number' ? value !== 0 : undefined
+  if (encoding === 'percent') return typeof value === 'number' ? value / 100 : undefined
+  if (typeof value !== 'string') return undefined
+  if (encoding === 'text') return value
+  try {
+    const json = value.startsWith('[') ? value : Buffer.from(value, 'base64').toString('utf8')
+    const list: unknown = JSON.parse(json)
+    return Array.isArray(list) && list.every((item) => typeof item === 'string') ? list : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A missing or malformed value falls back to its default, one option at a time. */
+function parsePolicyOptions(values: Map<string, string | number>): SharedUseOptions {
+  const options: SharedUseOptions = { ...TRADE_SHOW_OPTIONS }
+  for (const key of SHARED_USE_OPTION_KEYS) {
+    const decoded = SharedUseOptionsSchema.shape[key].safeParse(
+      decodeOption(OPTION_ENCODING[key], values.get(key)),
+    )
+    if (decoded.success && values.has(key)) Object.assign(options, { [key]: decoded.data })
+  }
+  return normalizeSharedUseOptions(options)
+}
+
 function parseDemoPolicy(registryStdout: string | null): DemoModeValues | null {
   if (registryStdout === null) return null
   const values = parseRegistryValues(registryStdout)
@@ -61,7 +116,29 @@ function parseDemoPolicy(registryStdout: string | null): DemoModeValues | null {
     demoModePasscode: typeof passcode === 'string' ? passcode : undefined,
     demoModeResetInSeconds:
       typeof resetInSeconds === 'number' && resetInSeconds > 0 ? resetInSeconds : null,
-    demoModePromptDisabled: values.get('demoModePromptDisabled') === 1,
+    ...parsePolicyOptions(values),
+  }
+}
+
+function optionChange(key: SharedUseOptionKey, options: SharedUseOptions): RegistryValueChange {
+  const value = options[key]
+  switch (OPTION_ENCODING[key]) {
+    case 'flag':
+      return { action: 'set', name: key, type: 'REG_DWORD', data: value ? 1 : 0 }
+    case 'percent':
+      return { action: 'set', name: key, type: 'REG_DWORD', data: Math.round(Number(value) * 100) }
+    // The elevated writer passes only [A-Za-z0-9+/=$.]; a hand-written policy may use plain JSON.
+    case 'json':
+      return value === null
+        ? { action: 'delete', name: key }
+        : {
+            action: 'set',
+            name: key,
+            type: 'REG_SZ',
+            data: Buffer.from(JSON.stringify(value), 'utf8').toString('base64'),
+          }
+    case 'text':
+      return { action: 'set', name: key, type: 'REG_SZ', data: String(value) }
   }
 }
 
@@ -85,9 +162,7 @@ function demoPolicyChanges(values: DemoModeValues): RegistryValueChange[] {
           data: values.demoModeResetInSeconds,
         }
       : { action: 'delete', name: 'demoModeResetInSeconds' },
-    values.demoModePromptDisabled
-      ? { action: 'set', name: 'demoModePromptDisabled', type: 'REG_DWORD', data: 1 }
-      : { action: 'delete', name: 'demoModePromptDisabled' },
+    ...SHARED_USE_OPTION_KEYS.map((key) => optionChange(key, values)),
     { action: 'set', name: 'isDemoModeEnabled', type: 'REG_DWORD', data: 1 },
   ]
 }
@@ -95,15 +170,16 @@ function demoPolicyChanges(values: DemoModeValues): RegistryValueChange[] {
 /** Restores `previous` if a policy write fails; a plain passcode cannot be written back. */
 function rollbackTo(previous: DemoModeValues | null): RegistryValueChange[] {
   const changes = demoPolicyChanges(
-    previous ?? {
-      isDemoModeEnabled: false,
-      demoModeResetInSeconds: null,
-      demoModePromptDisabled: false,
-    },
+    previous ?? { ...TRADE_SHOW_OPTIONS, isDemoModeEnabled: false, demoModeResetInSeconds: null },
   )
   return changes.filter(
     (change) =>
-      !(change.action === 'set' && change.type === 'REG_SZ' && !isHashedDemoPasscode(change.data)),
+      !(
+        change.action === 'set' &&
+        change.name === 'demoModePasscode' &&
+        change.type === 'REG_SZ' &&
+        !isHashedDemoPasscode(change.data)
+      ),
   )
 }
 
@@ -112,7 +188,7 @@ function demoValuesOf(settings: LocalSettings): DemoModeValues {
     isDemoModeEnabled: settings.isDemoModeEnabled,
     demoModeResetInSeconds: settings.demoModeResetInSeconds,
     demoModePasscode: settings.demoModePasscode,
-    demoModePromptDisabled: settings.demoModePromptDisabled,
+    ...pickSharedUseOptions(settings),
   }
 }
 
@@ -173,7 +249,7 @@ export function createDemoModeConfig(deps: DemoModeConfigDeps) {
       isDemoModeEnabled: update.isDemoModeEnabled,
       demoModePasscode: update.demoModePasscode ?? keptPasscode,
       demoModeResetInSeconds: update.demoModeResetInSeconds,
-      demoModePromptDisabled: update.demoModePromptDisabled,
+      ...normalizeSharedUseOptions(pickSharedUseOptions(update)),
     }
     if (next.isDemoModeEnabled && !next.demoModePasscode) {
       return ipcFail('Demo Mode needs a Demo Passcode')
@@ -219,11 +295,7 @@ export function createDemoModeConfig(deps: DemoModeConfigDeps) {
     const effective = readEffectiveDemoConfig(probe)
     userValuesUnderPolicy = effective.source === 'policy' ? userValues : null
     resolved = { source: effective.source, sharedInstall: effective.sharedInstall }
-    const live = deps.settings()
-    live.isDemoModeEnabled = effective.isDemoModeEnabled
-    live.demoModeResetInSeconds = effective.demoModeResetInSeconds
-    live.demoModePasscode = effective.demoModePasscode
-    live.demoModePromptDisabled = effective.demoModePromptDisabled
+    Object.assign(deps.settings(), demoValuesOf({ ...deps.settings(), ...effective }))
     return effective
   }
 

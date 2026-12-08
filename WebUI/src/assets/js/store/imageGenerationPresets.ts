@@ -36,6 +36,7 @@ import { imageUrlToDataUri, saveImageToMediaInput } from '@/lib/utils'
 import { referenceSlotToFill } from '@/lib/referenceImageFit'
 import { withTraceSpan } from '@/lib/laminarSpans'
 import { turnQueuedLabel } from '@/lib/queueActivityProjection'
+import { SAFETY_NODE_TITLE } from '@/lib/sharedUsePolicy'
 import { runArtifact, type ArtifactKind, type ArtifactResult } from '../artifact/runArtifact'
 import type { Preset } from './presets'
 import {
@@ -219,6 +220,10 @@ export const useImageGenerationPresets = defineStore('imageGenerationPresets', (
     }
     const getSavedOrDefault = (input: ComfyInput) => {
       const settingsKey = getSettingsKey()
+      // A Shared Use lock rewrites the default; a value saved before the lock must not show instead.
+      if (input.nodeTitle === SAFETY_NODE_TITLE && input.modifiable === false) {
+        return input.defaultValue
+      }
       const raw = settingsKey
         ? (comfyInputsPerPreset.value[settingsKey]?.[inputRef(input)] ?? input.defaultValue)
         : input.defaultValue
@@ -369,6 +374,11 @@ export const useImageGenerationPresets = defineStore('imageGenerationPresets', (
       targetHeightInput.current.value = newHeight
     }
   })
+
+  const isLocked = (settingName: string): boolean =>
+    activePreset.value?.settings.some(
+      (s) => 'settingName' in s && s.settingName === settingName && s.modifiable === false,
+    ) ?? false
 
   const isModifiable = (settingName: string): boolean => {
     if (!activePreset.value) return false
@@ -789,8 +799,10 @@ export const useImageGenerationPresets = defineStore('imageGenerationPresets', (
     batchSize.value = getSavedOrDefault('batchSize') ?? globalDefaultSettings.batchSize
     negativePrompt.value =
       getSavedOrDefault('negativePrompt') ?? globalDefaultSettings.negativePrompt
-    safetyCheck.value = getSavedOrDefault('safetyCheck') ?? generalDefaultSettings.safetyCheck
-    showPreview.value = getSavedOrDefault('showPreview') ?? generalDefaultSettings.showPreview
+    const lockedOrSaved = (settingName: 'safetyCheck' | 'showPreview') =>
+      isLocked(settingName) ? getSettingValue(settingName) : getSavedOrDefault(settingName)
+    safetyCheck.value = lockedOrSaved('safetyCheck') ?? generalDefaultSettings.safetyCheck
+    showPreview.value = lockedOrSaved('showPreview') ?? generalDefaultSettings.showPreview
 
     syncSelectedReferenceImage()
 
@@ -798,7 +810,7 @@ export const useImageGenerationPresets = defineStore('imageGenerationPresets', (
   }
 
   async function preloadImageDuringDemo() {
-    if (demoMode.enabled && activePreset.value?.category === 'edit-images') {
+    if (demoMode.guidance && activePreset.value?.category === 'edit-images') {
       const imageInput = comfyInputs.value.find((input) => input.type === 'image')
       let demoImage: string | null
       switch (activePreset.value?.name) {
