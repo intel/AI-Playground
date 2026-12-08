@@ -27,9 +27,10 @@ dependencies = [
   "comfyui-workflow-templates==0.11.48",
   "diffusers>=0.38.0",
   "einops",
-  # filelock 4.2.1: clears GHSA-v4x8-3wr5-3wq8, GHSA-9vhv-jxww-xfm5 and
-  # GHSA-567q-5qvw-pf92.
-  "filelock>=4.2.1",
+  # filelock 4.3.0: clears the 30 lock-recovery / lock-database advisories fixed there
+  # (GHSA-jcf5-mpj4-xfg8, GHSA-fmp2-7mgr-gp5h, ...); 4.2.1 cleared GHSA-v4x8-3wr5-3wq8,
+  # GHSA-9vhv-jxww-xfm5 and GHSA-567q-5qvw-pf92.
+  "filelock>=4.3.0",
   "ftfy",
   "fvcore",
   "gguf>=0.13.0",
@@ -96,7 +97,8 @@ dependencies = [
   # svglib pulls in rlpycairo -> pycairo, which has no Linux wheel and would be
   # built from source (needs system cairo/pkg-config/meson). Exclude on Linux to
   # keep installs toolchain-free; the few SVG-loading nodes are non-essential.
-  "svglib; sys_platform != 'linux'",
+  # svglib 2.3.1: clears GHSA-555j-qj3j-c8jv (DoS via nested SVG references).
+  "svglib>=2.3.1; sys_platform != 'linux'",
   "lxml>=6.1.0",
   # mako 1.4.2: clears CVE-2026-102991.
   "mako>=1.4.2",
