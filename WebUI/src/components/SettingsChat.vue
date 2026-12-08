@@ -62,7 +62,7 @@
           </template>
           <div class="flex items-center gap-2 min-w-0">
             <div class="flex-1 min-w-0">
-              <ModelSelector />
+              <ModelSelector auto-select />
             </div>
             <CapabilityIcons v-if="currentModel" :model="currentModel" />
           </div>
@@ -261,7 +261,7 @@
 
         <!-- System Prompt - only shown in advanced mode. Top-aligned: the textarea
              is several rows tall and its label belongs beside its first line. -->
-        <SettingsRow v-if="advancedMode" align="start">
+        <SettingsRow v-if="advancedMode && !demoMode.promptLocked" align="start">
           <template #label>
             <Label for="chat-system-prompt" class="whitespace-nowrap pt-2">System Prompt</Label>
           </template>
@@ -326,6 +326,8 @@ import { reasoningEfforts, type ReasoningEffort } from '@/types/shared'
 import { useEmbeddingModelPicker } from '@/assets/js/embeddingModelPicker'
 import { useUIStore } from '@/assets/js/store/ui'
 import { OVMS_MTP_ASSISTANT_TOKENS_MAX, OVMS_MTP_ASSISTANT_TOKENS_MIN } from '@/lib/ovmsMtp'
+import { useOemBranding } from '@/assets/js/store/oemBranding'
+import { useDemoMode } from '@/assets/js/store/demoMode'
 
 const showUploader = ref(false)
 const processing = ref(false)
@@ -338,10 +340,12 @@ const presetsStore = usePresets()
 const presetSwitching = usePresetSwitching()
 const backendServices = useBackendServices()
 const productModeStore = useProductMode()
+const demoMode = useDemoMode()
 const conversations = useConversations()
 const homeAgent = useHomeAgent()
 const cloudMode = useCloudMode()
 const uiStore = useUIStore()
+const oemBranding = useOemBranding()
 
 // Non-null service name for the local-backend DeviceSelector (only rendered for
 // non-cloud backends; cloud uses ProviderSelector instead).
@@ -379,7 +383,9 @@ const { activeName: activeEmbeddingModelName, items: embeddingModelItems } =
 
 // UI visibility flags from preset
 const enableRAG = computed(() => activeChatPreset.value?.enableRAG ?? false)
-const showTools = computed(() => activeChatPreset.value?.showTools ?? false)
+const showTools = computed(
+  () => productModeStore.toolCallingAllowed && (activeChatPreset.value?.showTools ?? false),
+)
 const showRetrievalModeToggle = computed(
   () =>
     enableRAG.value &&
@@ -461,7 +467,7 @@ async function handlePresetChange(presetName: string) {
     } else if (onHomeAgentThread) {
       conversations.addNewConversation()
     }
-    toast.success(`Switched to ${presetName}`)
+    toast.success(`Switched to ${oemBranding.presetLabel(presetName)}`)
   } else if (result.error) {
     toast.error(`Failed to switch preset: ${result.error}`)
   }

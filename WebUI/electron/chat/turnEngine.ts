@@ -44,7 +44,11 @@ import {
 } from '../kernel/kernelBus'
 import { listMcpServers, getMcpServerStatus } from '../adapters/mcp/mcpManager'
 import { createMainChatModel } from './chatModelMain'
-import { ensureChatBackendReady, setLastChatBackendLoadActive } from './chatReadiness'
+import {
+  ensureChatBackendReady,
+  setLastChatBackendLoadActive,
+  setTurnChatBackendLoad,
+} from './chatReadiness'
 import { retrieveRagForTurn } from './ragRetrieval'
 import { executeChatComfyTool } from './chatComfyTool'
 import { executeChatMcpTool, isChatMcpTool } from './chatMcpTool'
@@ -60,8 +64,16 @@ import {
   formatSnapshot,
 } from './chatWebTools'
 import type { WebPageSnapshot, WebSearchResults } from '../adapters/webBrowserManager'
-import { finishTextRequest, submitTextRequest } from '../kernel/orchestrator'
+import {
+  finishTextRequest,
+  reclaimTurnPlace,
+  submitTextRequest,
+  turnQueueHolder,
+  type TurnPause,
+} from '../kernel/orchestrator'
 import { saveChatTurnConversation } from '../persist/conversationFiles'
+import { titleFromMessages } from '@/lib/conversationTitle'
+import type { OpenChatTurn } from '@/types/lifecycleIpc'
 import { cloneForIpc } from '@/lib/cloneForIpc'
 import { emitFailure } from '../kernel/kernelBus'
 
@@ -97,6 +109,8 @@ export type ChatEngineDeps = {
   noteTraceContext?: (context: Record<string, unknown> | null) => void
   /** Tests inject retrieval; production uses `retrieveRagForTurn`. */
   prepareRag?: typeof retrieveRagForTurn
+  /** False drops every tool a turn ships (Shared Use without tool calling); absent allows them. */
+  toolCallingAllowed?: () => boolean
 }
 
 let engineDeps: ChatEngineDeps | null = null
@@ -726,6 +740,8 @@ type ActiveChatTurn = {
   turnId: string
   conversationKey: string
   controller: AbortController
+  homeAgent: boolean
+  title?: string
 }
 
 const activeTurns = new Map<string, ActiveChatTurn>()
@@ -739,8 +755,34 @@ export function anyChatTurnActive(): boolean {
   return activeTurns.size > 0
 }
 
+export function openChatTurns(): OpenChatTurn[] {
+  return [...activeTurns.values()].map(({ conversationKey, homeAgent, title }) => ({
+    conversationKey,
+    homeAgent,
+    title,
+  }))
+}
+
+// Presets like Assistant tell the model it can generate images; without this it fakes the call.
+export const NO_TOOLS_NOTE =
+  'Tools are unavailable in this mode. You cannot call functions or generate, edit or show ' +
+  'images, audio or video, so never pretend to or write out a function call. If asked for ' +
+  'one, say it is not available here and offer to help in text instead.'
+
+function withoutTools(request: ChatTurnRequest): ChatTurnRequest {
+  return {
+    ...request,
+    systemPrompt: [request.systemPrompt, NO_TOOLS_NOTE].filter(Boolean).join('\n\n'),
+    tools: [],
+    repairData: undefined,
+    mediaAgent: undefined,
+    includeMcpInstructions: false,
+  }
+}
+
 export function submitChatTurn(request: unknown): ChatTurnSubmitResult {
-  const req = ChatTurnRequestSchema.parse(request) as ChatTurnRequest
+  const parsed = ChatTurnRequestSchema.parse(request) as ChatTurnRequest
+  const req = engineDeps?.toolCallingAllowed?.() === false ? withoutTools(parsed) : parsed
   if (activeTurns.has(req.conversationKey)) {
     throw new Error('A chat turn is already running for this conversation')
   }
@@ -749,6 +791,8 @@ export function submitChatTurn(request: unknown): ChatTurnSubmitResult {
     turnId,
     conversationKey: req.conversationKey,
     controller: new AbortController(),
+    homeAgent: req.persist?.meta?.kind === 'homeAgent' || req.homeAgentDiagnostics === true,
+    title: titleFromMessages(req.messages),
   }
   activeTurns.set(req.conversationKey, turn)
   beginChatTurnSnapshot(req.conversationKey, turnId)
@@ -783,11 +827,37 @@ async function runChatTurn(request: ChatTurnRequest, turn: ActiveChatTurn): Prom
     await persistChatTurn(request, request.messages)
 
     const config = request.model
+    // Local Chat and Home Agent turns wait in the Turn Queue; cloud ones run at once.
+    const local = config.backend !== 'cloud'
+    const ready = async () => {
+      if (config.backend === 'cloud') {
+        setLastChatBackendLoadActive(false)
+      } else if (config.readiness) {
+        // The turn holds the place, so its model is what a mid-turn swap-back restores.
+        setTurnChatBackendLoad(config.readiness)
+        await ensureChatBackendReady(config.readiness, {
+          abortSignal: turn.controller.signal,
+          skipGpuAdmission: true,
+          conversationKey,
+        })
+      }
+    }
+    // A local turn waiting on the user (a confirmation card, a download) gives up
+    // its place, and takes it back before its next model call.
+    const pause: TurnPause = {
+      onUserWait: () => {},
+      onRequeued: () => {},
+      readyAgain: ready,
+    }
+    const reclaim = () => reclaimTurnPlace(turnId, turn.controller.signal)
     await submitTextRequest(
       {
         runId: turnId,
         conversationKey,
-        needsGpu: config.backend !== 'cloud' && Boolean(config.readiness),
+        needsGpu: local && Boolean(config.readiness),
+        joinsTurnQueue: local,
+        work: 'chat',
+        ...(local ? { pause } : {}),
       },
       turn.controller.signal,
     )
@@ -875,16 +945,7 @@ async function runChatTurn(request: ChatTurnRequest, turn: ActiveChatTurn): Prom
     // deps seam was wired.
     engineDeps?.noteTraceContext?.((config.trace as Record<string, unknown> | undefined) ?? null)
 
-    if (config.backend === 'cloud') {
-      setLastChatBackendLoadActive(false)
-    } else if (config.readiness) {
-      // GPU admit already happened as the text request.
-      await ensureChatBackendReady(config.readiness, {
-        abortSignal: turn.controller.signal,
-        skipGpuAdmission: true,
-        conversationKey,
-      })
-    }
+    await ready()
 
     if (request.rag) {
       const prepareRag = engineDeps?.prepareRag ?? retrieveRagForTurn
@@ -921,6 +982,7 @@ async function runChatTurn(request: ChatTurnRequest, turn: ActiveChatTurn): Prom
     // resetting the block on every token.
     let reasoningInterrupted = true
 
+    await reclaim()
     const result = await streamText({
       model: createMainChatModel(config),
       messages,
@@ -933,6 +995,7 @@ async function runChatTurn(request: ChatTurnRequest, turn: ActiveChatTurn): Prom
             tools,
             stopWhen: isStepCount(20),
             prepareStep: async ({ messages: stepMessages }) => {
+              await reclaim()
               const presented = describeAudioAttachments(
                 await attachGeneratedImageFollowUps(stepMessages, {
                   read: readMediaAsDataUri,
@@ -1228,6 +1291,7 @@ async function runChatTurn(request: ChatTurnRequest, turn: ActiveChatTurn): Prom
       })
     }
   } finally {
+    if (turnQueueHolder() === turnId) setTurnChatBackendLoad(null)
     finishTextRequest(turnId)
     activeTurns.delete(conversationKey)
     endChatTurn(conversationKey, turnId)

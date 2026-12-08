@@ -29,14 +29,11 @@
     </div>
     <div class="flex justify-between items-center gap-5">
       <HomeAgentToggle
-        v-if="
-          globalSetup.loadingState === 'running' &&
-          (promptStore.getCurrentMode() === 'chat' || promptStore.getCurrentMode() === 'imageGen')
-        "
+        v-if="globalSetup.loadingState === 'running' && showHomeAgentToggle"
         class="self-center"
       />
       <button
-        v-if="showDebugSettings"
+        v-if="showDebugSettings && !demoMode.lockSettings"
         :title="languages.COM_SETTINGS"
         @click="
           () => {
@@ -74,13 +71,13 @@
         ?
       </button>
       <button
-        v-if="!demoMode.enabled"
+        v-if="!demoMode.kiosk"
         :title="languages.COM_MINI"
         @click="miniWindow"
         class="svg-icon i-mini w-6 h-6"
       ></button>
       <button
-        v-if="!demoMode.enabled"
+        v-if="!demoMode.kiosk"
         :title="fullscreen ? languages.COM_FULLSCREEN_EXIT : languages.COM_FULLSCREEN"
         @click="toggleFullScreen"
         class="svg-icon w-6 h-6"
@@ -181,7 +178,7 @@
       <div class="fixed top-18 left-4 z-5 flex flex-col gap-2">
         <button
           id="show-history-button"
-          v-show="!uiStore.showHistory"
+          v-show="!uiStore.leftPanel"
           @click="openHistory"
           class="text-foreground px-3 py-1.5 bg-card border border-border shadow-sm hover:bg-muted rounded-lg text-sm"
         >
@@ -244,9 +241,9 @@
     </div>
 
     <SideModalSpecificSettings
-      :isVisible="showSpecificSettings"
+      :isVisible="uiStore.showSettings"
       :mode="promptStore.getCurrentMode()"
-      @close="showSpecificSettings = false"
+      @close="closeSpecificSettings"
     />
     <!-- Before the dialog layer on purpose: these share a z-index, so DOM order
          decides, and the download / delete dialogs this view opens must be able
@@ -336,6 +333,7 @@
   </footer>
   <!-- Outside the running-only main: Home Agent setup lives in the wizard. -->
   <warning-dialog v-show="dialogStore.warningDialogVisible"></warning-dialog>
+  <close-dialog v-if="dialogStore.closeQuestion"></close-dialog>
 </template>
 
 <script setup lang="ts">
@@ -350,6 +348,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTheme } from './assets/js/store/theme.ts'
 import WarningDialog from '@/components/WarningDialog.vue'
+import CloseDialog from '@/components/CloseDialog.vue'
 import PresetRequirementsDialog from '@/components/PresetRequirementsDialog.vue'
 import InstallationProgressDialog from '@/components/InstallationProgressDialog.vue'
 import MaskEditorDialog from '@/components/MaskEditorDialog.vue'
@@ -380,6 +379,8 @@ import ContextualHelpLayer from '@/components/ContextualHelpLayer.vue'
 import { useContextualHelp } from '@/assets/js/store/contextualHelp'
 import { usePresetSwitching } from '@/assets/js/store/presetSwitching'
 import { useOemBranding } from '@/assets/js/store/oemBranding'
+import { useAgentMode } from '@/assets/js/store/agentMode'
+import { usesSessionSettings } from '@/lib/agentSessionSettings'
 
 const theme = useTheme()
 const globalSetup = useGlobalSetup()
@@ -392,6 +393,14 @@ const uiStore = useUIStore()
 const setupWizardStore = useSetupWizard()
 const presetSwitching = usePresetSwitching()
 const oemBranding = useOemBranding()
+const agentMode = useAgentMode()
+
+// Agent Maker sessions can notify over Home Agent; the games presets cannot.
+const showHomeAgentToggle = computed(() => {
+  const mode = promptStore.getCurrentMode()
+  if (mode === 'chat' || mode === 'imageGen') return true
+  return mode === 'agent' && usesSessionSettings(agentMode.activeAgentPreset)
+})
 
 const demoModeOverlayDriverJs = ref<InstanceType<typeof DemoModeOverlayDriverJsRef>>()
 const showSettingBtn = ref<HTMLButtonElement>()
@@ -407,7 +416,6 @@ const isOpen = ref(false)
 const footerExpanded = ref(true)
 const showAppSettings = ref(false)
 const fullscreen = ref(false)
-const showSpecificSettings = ref(false)
 
 const platformTitle = window.envVars.platformTitle
 const productVersion = window.envVars.productVersion
@@ -515,7 +523,7 @@ function toggleFullScreen() {
 }
 
 function closeWindow() {
-  window.electronAPI.exitApp()
+  window.electronAPI.requestAppClose()
 }
 
 function openDevTools() {
@@ -531,7 +539,12 @@ function openHistory() {
 }
 
 function openSpecificSettings() {
-  showSpecificSettings.value = !showSpecificSettings.value
+  if (uiStore.showSettings) closeSpecificSettings()
+  else uiStore.openSettings()
+}
+
+function closeSpecificSettings() {
+  uiStore.closeSettings()
 }
 
 function openAppSettings() {
@@ -550,7 +563,7 @@ watch(
     // The prompt store isn't persisted, so the app boots in chat mode while the
     // active preset comes back from disk — and an agent preset means Agent Mode.
     presetSwitching.syncModeWithActivePreset()
-    if (demoMode.enabled) {
+    if (demoMode.guidance) {
       void demoMode.applyExplicitDefaults()
       window.setTimeout(startTour, 2200)
     }

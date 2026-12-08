@@ -9,10 +9,9 @@
  * submission and the websocket progress through to a settled outcome —
  * streaming phase/item events on the kernel bus so the renderer's stores are
  * pure projections of this module. One run is active at a time; later
- * submissions either fail fast ("Another generation is already in progress",
- * the panel and Home Agent behavior) or queue behind it (the chat tools'
- * lane, and in-process agent direct tools waiting for the GPU — all of which
- * is the orchestrator's queue now).
+ * submissions wait in the orchestrator's queues — panel and Home Agent runs in
+ * the Turn Queue, media nested in a turn (the chat tools' lane, in-process
+ * agent direct tools) on the artifact queue.
  *
  * The single stall owner is here, unchanged from the renderer runner it
  * replaces: one re-arming 5-minute idle watchdog over every phase — backend
@@ -30,7 +29,7 @@ import {
 } from '../kernel/kernelBus'
 import type { ArtifactPhase, ArtifactRunOwner, ArtifactRunTag } from '@/types/kernelEvents'
 import type { MediaItem } from '@/types/mediaItem'
-import type { ArtifactRunResult } from '@/types/artifactIpc'
+import type { ArtifactRunMode, ArtifactRunResult } from '@/types/artifactIpc'
 import type { IpcOkWith } from '@/types/ipcChannels'
 import {
   findKeysByClassType,
@@ -64,6 +63,9 @@ import {
 } from './comfyClient'
 import { buildDummyGlb, DUMMY_3D_PRESET_NAME, VIEW_FIXTURE } from '@/lib/devPresetWorkflows'
 import { saveMediaItems } from '../persist/mediaItemFiles'
+import type { PresetCatalog } from './catalog'
+import { enforceSharedUseOnRun, lockSafetyStrength } from './sharedUsePolicy'
+import type { SharedUseContentPolicy } from '@/lib/sharedUsePolicy'
 import { extractMessage } from '@/assets/js/errors/appError'
 
 const appLogger = appLoggerInstance
@@ -88,7 +90,7 @@ export type ArtifactRunParams = {
 /** One resolved run, as shipped by a renderer driver or built for an in-process tool. */
 export type ArtifactRunPayload = {
   runId: string
-  mode: 'imageGen' | 'imageEdit' | 'video'
+  mode: ArtifactRunMode
   preset: ComfyUiPreset
   params: ArtifactRunParams
   inputs: ArtifactRunInput[]
@@ -113,9 +115,9 @@ export type ArtifactRunPayload = {
   /** Which surface renders this run's progress; stamped on every artifact event. */
   owner?: ArtifactRunOwner
   /**
-   * Whether required models were already consented AND downloaded by the
-   * driver (the renderer's pre-flight). In-process tool runs leave this false
-   * and the runner performs the missing-check and consent request itself.
+   * Whether required models were already consented AND downloaded. The
+   * orchestrator's submit-time pre-flight sets it; a run reaching the runner
+   * without it gets the missing-check and consent request there instead.
    */
   modelsConsented?: boolean
   showPreview?: boolean
@@ -154,9 +156,14 @@ export type ArtifactRunnerDeps = {
    * Ask the user for download consent through the renderer's permissions layer
    * (dialog / Home Agent in-channel / pre-grants). `true` implies the download
    * completed; `false` means declined or cancelled. `onProgress` fires while
-   * the download runs, re-arming the idle watchdog.
+   * the download runs, re-arming the idle watchdog. `conversationKey` names the
+   * turn the run belongs to, which pauses while the user is asked (`null`: none).
    */
-  requestModelConsent(models: ArtifactMissingModel[], onProgress?: () => void): Promise<boolean>
+  requestModelConsent(
+    models: ArtifactMissingModel[],
+    onProgress?: () => void,
+    conversationKey?: string | null,
+  ): Promise<boolean>
   ensureOvmsImageReady(
     modelId: string,
     keepModelsLoaded: boolean,
@@ -166,6 +173,10 @@ export type ArtifactRunnerDeps = {
   getPlatform(): NodeJS.Platform
   /** Dev-only dummy presets are offered (npm run dev / showDebugSettingsInUI). */
   devPresetsEnabled(): boolean
+  /** Shared Use content policy; null while Shared Use is off. */
+  sharedUsePolicy?(): SharedUseContentPolicy | null
+  /** The policy-filtered catalog a run's graph comes from while the safety checker is locked. */
+  trustedCatalog?(): Promise<PresetCatalog>
 }
 
 type ActiveRun = {
@@ -209,6 +220,32 @@ export function activeArtifactRunId(): string | null {
  */
 export function startArtifactRun(payload: ArtifactRunPayload): Promise<ArtifactRunResult> {
   return startRun(payload)
+}
+
+export type RunModelsOutcome =
+  { state: 'ready' } | { state: 'declined' } | { state: 'failed'; error: string }
+
+/**
+ * A run's model pre-flight, asked as it is submitted rather than once it runs.
+ * `onAsk` fires when something is missing and the user is about to be asked for
+ * it. `conversationKey` names the turn that pauses meanwhile (`null`: none).
+ */
+export async function prepareRunModels(
+  payload: ArtifactRunPayload,
+  onAsk: () => void,
+  conversationKey: string | null | undefined,
+): Promise<RunModelsOutcome> {
+  if (!runnerDeps) return { state: 'ready' }
+  let missing: ArtifactMissingModel[]
+  try {
+    missing = await runnerDeps.modelsMissing(payload.preset)
+  } catch (error) {
+    return { state: 'failed', error: `Required models are unavailable: ${extractMessage(error)}` }
+  }
+  if (missing.length === 0) return { state: 'ready' }
+  onAsk()
+  const approved = await runnerDeps.requestModelConsent(missing, undefined, conversationKey)
+  return approved ? { state: 'ready' } : { state: 'declined' }
 }
 
 /** Cancels the active run — the Stop button. Queued runs are untouched. */
@@ -716,6 +753,7 @@ function handleWebsocketMessage(run: ActiveRun, msg: unknown): void {
 function handleBinaryPreview(run: ActiveRun, mime: string, bytes: ArrayBuffer): void {
   if (run.settled || activeRun !== run) return
   if (run.payload.showPreview === false) return
+  if (runnerDeps?.sharedUsePolicy?.()?.previewDisabled) return
   const current = run.items[run.generateIdx]
   if (!current || current.state === 'done') return
   const base64 = Buffer.from(bytes).toString('base64')
@@ -731,11 +769,37 @@ async function driveRun(run: ActiveRun, deps: ArtifactRunnerDeps): Promise<void>
   armIdleTimeout(run)
   setPhase(run, 'preparing-backend')
 
-  // In-process tool runs did not go through the renderer's model pre-flight.
+  const policy = deps.sharedUsePolicy?.() ?? null
+  const decision = enforceSharedUseOnRun(
+    {
+      preset: run.payload.preset,
+      variant: resolvedVariantName(run.payload),
+      inputs: run.payload.inputs,
+      showPreview: run.payload.showPreview,
+    },
+    policy,
+    policy?.safetyStrength != null ? ((await deps.trustedCatalog?.()) ?? null) : null,
+  )
+  if (!decision.ok) {
+    failRun(run, decision.error, false)
+    return
+  }
+  run.payload = {
+    ...run.payload,
+    preset: decision.preset,
+    inputs: decision.inputs,
+    showPreview: decision.showPreview,
+  }
+
+  // Fallback for a run submitted without the orchestrator's pre-flight.
   if (run.payload.modelsConsented !== true) {
     const missing = await deps.modelsMissing(run.payload.preset)
     if (missing.length > 0) {
-      const approved = await deps.requestModelConsent(missing, () => armIdleTimeout(run))
+      const approved = await deps.requestModelConsent(
+        missing,
+        () => armIdleTimeout(run),
+        run.payload.conversationKey,
+      )
       if (!approved) {
         cancelRun(run)
         return
@@ -807,6 +871,9 @@ async function driveRun(run: ActiveRun, deps: ArtifactRunnerDeps): Promise<void>
       uploadInputFile: (file) => uploadInputFile(baseUrl, clientDeps(), file),
     },
   )
+  if (decision.trusted && policy?.safetyStrength != null) {
+    lockSafetyStrength(workflow, decision.trusted, policy.safetyStrength)
+  }
   run.loaderNodes = [
     ...findKeysByClassType(workflow, 'CheckpointLoaderSimple'),
     ...findKeysByClassType(workflow, 'Unet Loader (GGUF)'),

@@ -1,5 +1,6 @@
 declare interface Window {
   __AIPG_DEMO_MODE__?: boolean
+  __AIPG_SHARED_USE__?: import('./lib/sharedUsePolicy').SharedUseOptions | null
   chrome: Chrome
   electronAPI: electronAPI
   envVars: {
@@ -70,12 +71,11 @@ type DemoProfile = {
 type ProductMode = 'studio' | 'essentials' | 'nvidia'
 
 /** Mirrors electron/main LocalSettingsSchema (renderer copy for IPC typing). */
-type LocalSettings = {
+type LocalSettings = import('./lib/sharedUsePolicy').SharedUseOptions & {
   productMode?: ProductMode
   isDemoModeEnabled: boolean
   demoModeResetInSeconds: number | null
   demoModePasscode?: string
-  isAgentPresetEnabled?: boolean
   /** Shows the machine-level debug controls in Settings → Developer. */
   showDebugSettingsInUI?: boolean
   oemVendorOverride?: string | null
@@ -164,10 +164,7 @@ type HardwareRecommendationResult = {
   error?: string
 }
 
-type DemoModeSettings = {
-  isDemoModeEnabled: boolean
-  demoModeResetInSeconds: null | number
-  demoModePasscode?: string
+type DemoModeSettings = import('../electron/kernel/demoModeConfig').EffectiveDemoConfig & {
   profile?: DemoProfile | null
 }
 
@@ -223,6 +220,7 @@ type AgentModeTurnConfig = import('./types/agentIpc').AgentModeTurnConfig
 
 /** Streaming output of a running tool, keyed by the tool call it belongs to. */
 type AgentToolProgress = {
+  sessionId: string
   turnId: string
   toolCallId: string
   toolName: string
@@ -231,6 +229,8 @@ type AgentToolProgress = {
 
 /** An image a tool produced, shown to the user under that tool's card. */
 type AgentToolImage = {
+  sessionId: string
+  turnId: string
   toolCallId: string
   /** The image itself, inlined — it never enters the model's context. */
   dataUri: string

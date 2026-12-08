@@ -8,6 +8,7 @@ import { useErrors } from './assets/js/store/errors'
 import { usePromptStore } from './assets/js/store/promptArea'
 import { useConversations } from './assets/js/store/conversations'
 import { useAgentMode } from './assets/js/store/agentMode'
+import { useAgentTasks } from './assets/js/store/agentTasks'
 import { useImageGenerationPresets } from './assets/js/store/imageGenerationPresets'
 import { useTheme } from './assets/js/store/theme'
 import { useDeveloperSettings } from './assets/js/store/developerSettings'
@@ -16,15 +17,20 @@ import { useTextToSpeech } from './assets/js/store/textToSpeech'
 import { useQwen3TextToSpeech } from './assets/js/store/qwen3TextToSpeech'
 import { useTextInference } from './assets/js/store/textInference'
 import { usePresets } from './assets/js/store/presets'
+import { useProductMode } from './assets/js/store/productMode'
 import { useBackendServices } from './assets/js/store/backendServices'
 import { initLaminarTelemetry } from './lib/laminarTelemetry'
 import { initDebugSettings } from './assets/js/store/debugSettings'
 import { startMediaRequestBridge } from './assets/js/artifact/mediaRequestBridge'
 import { startChatAskBridge } from './assets/js/chat/chatAskBridge'
+import { startCloseAskBridge } from './assets/js/lifecycle/closeAskBridge'
 import { startPermissionsAdapter } from './assets/js/permissions/permissionsAdapter'
+import { startModelDownloader } from './lib/modelDownloaderWiring'
 import { usePermissionGrants } from './assets/js/store/permissionGrants'
 import { startQueueActivityProjection } from './lib/queueActivityProjection'
+import { startNotificationConfigPush } from './lib/notificationConfigPush'
 import { startKernelLedgerProjection } from './lib/kernelLedgerProjection'
+import { isEphemeralSession, pickSharedUseOptions } from './lib/sharedUsePolicy'
 
 const [settings, initialPage] = await Promise.all([
   window.electronAPI.getDemoModeSettings(),
@@ -36,7 +42,8 @@ const [settings, initialPage] = await Promise.all([
   // model and dummy workflows are in it.
   initDebugSettings(),
 ])
-window.__AIPG_DEMO_MODE__ = settings.isDemoModeEnabled
+window.__AIPG_DEMO_MODE__ = isEphemeralSession(settings)
+window.__AIPG_SHARED_USE__ = settings.isDemoModeEnabled ? pickSharedUseOptions(settings) : null
 
 const app = createApp(App)
 const pinia = createPinia()
@@ -80,6 +87,8 @@ startMediaRequestBridge()
 // genuinely the window's: the speech engine (and its download prompt),
 // Chromium's audio decoder, and the Home Agent confirmation card.
 startChatAskBridge()
+startCloseAskBridge()
+startModelDownloader()
 startPermissionsAdapter()
 
 // Hydrate the conversation threads from the kernel's files (step 8) before
@@ -92,11 +101,15 @@ await useConversations().init()
 // agent turn read a fully hydrated map. Instantiating the store here is safe —
 // its setup only wires IPC and chat transport, no backend work.
 await useAgentMode().init()
+await useAgentTasks().init()
 
 // Same for the generated-media gallery (step 8): the history strip hydrates
 // from the record files under media/records/, and the one-shot localStorage
 // upload runs on a legacy boot.
 await useImageGenerationPresets().init()
+
+// Chat presets' tool defaults depend on the product mode, so know it before their settings load.
+await useProductMode().hydrateFromMain()
 
 // User preferences moved out of localStorage (step 8, §6.1): theme, dev
 // toggles, model favorites and the TTS voice stores hydrate from the
@@ -120,11 +133,15 @@ await Promise.all([
   usePermissionGrants().init(),
 ])
 
+// Reads the Agent preset's saved defaults, which hydrate with textInference above.
+useAgentMode().adoptNotifyCapability()
+
 // Relabel a parked chat tool's activity with its queue position (the
 // orchestrator's queue events, step 7). Ledger events (activity / error /
 // stored) project onto the renderer sinks (step 14).
 startQueueActivityProjection()
 startKernelLedgerProjection()
+startNotificationConfigPush()
 
 const i18n = useI18N()
 i18n.init().then(() => {

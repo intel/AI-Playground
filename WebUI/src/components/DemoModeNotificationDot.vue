@@ -1,7 +1,7 @@
 <template>
   <Teleport :to="`#${targetId}`" v-if="mounted && targetExists">
     <span
-      v-if="demoMode.enabled && !demoMode.isVisited(targetId)"
+      v-if="demoMode.guidance && !demoMode.isVisited(targetId)"
       class="demo-dot pointer-events-none"
       aria-hidden="true"
     >

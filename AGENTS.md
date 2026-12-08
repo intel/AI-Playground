@@ -231,6 +231,10 @@ page's own JS — login, EventSource, send, reply/media rendering — is caught)
   sidebar closes to their region (`getByRole('region', { name: '<title>' })`, via
   `SideModalBase`'s `role="region"`), and prefer a uniquely-named button (e.g. the wizard's
   "Continue") over "Close".
+- **Teardown answers the close question.** The fixture's `closeApp` quits through `before-quit`,
+  and a quit with In-flight Work (a turn, a queued or running media run, a Task Run) asks in the
+  app's own dialog first; `closeApp` clicks its **Quit** so the real shutdown still runs. A test
+  that asserts on that dialog itself must answer it before returning.
 - **Channel config outlives the test run** (it is stored in `safeStorage`, not in the app
   window), so a channel setting is only what this test asserts if the test _drives it to the
   value it wants_ — `configureLocalWeb` unchecks LAN access when it wasn't asked for, rather
@@ -240,8 +244,10 @@ page's own JS — login, EventSource, send, reply/media rendering — is caught)
   therefore cannot detect completion of those commands — the repaint drops the bubbles you
   counted; wait for the reply's text (`sendAndAwaitText`) instead. Its bubbles are named by
   role: `Your message`, `Home Agent response` (settled), `Home Agent draft` (streaming),
-  `Home Agent prompt` (awaiting a tap), plus `role="status"` while typing — so "wait for the
-  reply" never settles on a draft or a question.
+  `Home Agent prompt` (awaiting a tap), `Agent message` (an agent session's Notification or
+  reply, with its Answer button outside the `Choose an option` group so the auto-confirm
+  handler never taps it), plus `role="status"` while typing — so "wait for the reply" never
+  settles on a draft or a question.
 - **`addLocatorHandler` requires the trigger to disappear.** Playwright re-checks that the
   element which triggered a handler is gone before continuing, so a handler for something
   that stays on screen fails the action that triggered it. The LAN page retires a prompt's
@@ -846,7 +852,7 @@ before the kernel move or as a small fix.
 
 ### Key IPC Channels by Category
 
-**Kernel stream (M→R notifications)**: `kernel:event` — service status, agent-turn events (chunk / tool progress / tool image / turn done), artifact-phase/item events, chat turns (`chat-chunk` — delta-coalesced — and `chat-turn-done`), media-specialist progress (`media-agent-event`), and orchestrator queue events (`queue-event` — enqueued/started/finished per run; the renderer relabels the queued tool's activity with its queue position, `src/lib/queueActivityProjection.ts`), all stamped with one monotonic `seq`; `kernel:getSnapshot` (R→M) hydrates a (re)connecting renderer, which resumes a running agent or chat turn via `Chat.resumeStream()`. `lifecycle:busy` (R→M) pushes the renderer's busy flag for the close policy. Remaining event types, leftover `webContents.send` channels, and resume-gap buffering are parked in `docs/architecture-target.md` §8.2.
+**Kernel stream (M→R notifications)**: `kernel:event` — service status, agent-turn events (chunk / tool progress / tool image / turn done), artifact-phase/item events, chat turns (`chat-chunk` — delta-coalesced — and `chat-turn-done`), media-specialist progress (`media-agent-event`), and orchestrator queue events (`queue-event` — enqueued/started/finished per run; the renderer relabels the queued tool's activity with its queue position, `src/lib/queueActivityProjection.ts`), all stamped with one monotonic `seq`; `kernel:getSnapshot` (R→M) hydrates a (re)connecting renderer, which resumes a running agent or chat turn via `Chat.resumeStream()`. Remaining event types, leftover `webContents.send` channels, and resume-gap buffering are parked in `docs/architecture-target.md` §8.2.
 
 **Service lifecycle**: `getServices`, `startService`, `stopService`, `setUpService`, `serviceSetUpProgress` (M→R), `uninstall`, `updateServiceSettings`, `detectDevices`, `selectDevice`, `ensureBackendReadiness` (6th arg `skipGpuAdmission` = Keep Models Loaded; optional 7th `{ remember?: boolean }`; Home Agent summarizer passes `remember: false`), `setLastChatBackendLoadActive`, `rememberChatBackendLoad` (dropdown → last-load snapshot, no service start)
 
@@ -876,7 +882,15 @@ before the kernel move or as a small fix.
 
 **Dialogs/files**: `showOpenDialog`, `showSaveDialog`, `showMessageBox`, `existsPath`, `saveImage`
 
-**Window**: `getWinSize`, `setWinSize`, `miniWindow`, `setFullScreen`, `exitApp`, `zoomIn`, `zoomOut`
+**Window**: `getWinSize`, `setWinSize`, `miniWindow`, `setFullScreen`, `zoomIn`, `zoomOut`
+
+**Closing the app** (`docs/architecture-target.md` §5.1): there is no hidden window and no
+background mode — Schedules and Home Agent run only while the app is open. Every close (the
+in-app X via `lifecycle:requestClose`, the OS close, Cmd+Q) goes to main's close coordinator
+(`electron/kernel/closeCoordinator.ts`), which quits when there is no **In-flight Work** (work
+the user started that has not finished) and otherwise asks the window over `lifecycle:askClose` /
+`lifecycle:answerClose` whether to keep open or quit. Main lists the work it owns (`electron/kernel/inFlightWork.ts`); the
+renderer reports its own In-flight Work. A crashed or missing window quits without asking.
 
 ### Pinia Stores — What Each Does
 
@@ -931,12 +945,19 @@ picks — and the last-used preset names to the kernel-owned file via
 reads them synchronously). The backendServices launch flags went one step further, to
 machine-level `settings.json` — that store has no Pinia persistence left.
 
-**Settings → Developer** is the UI. Always visible: keep models loaded, dev console on startup,
-and the **Agent preset** checkbox (writes `isAgentPresetEnabled`, then re-reads presets — no
-restart). Behind `showDebugSettingsInUI`: verbose agent logging, dummy media workflows, pretend
-Phison SSD, OEM vendor override, remote repository, OpenVINO image-gen devices — and the same
-flag shows the title-bar setup-wizard shortcut and unlocks the dev-only test LLM + dummy
-workflows, so a packaged build can use them.
+**Settings → Developer** is the UI. Always visible: keep models loaded and dev console on
+startup. The Agent preset ships in the chat list as Agent Maker (its identity stays `Agent`).
+Behind `showDebugSettingsInUI`: verbose agent logging, dummy media workflows, pretend Phison
+SSD, OEM vendor override, remote repository, OpenVINO image-gen devices — and the same flag
+shows the title-bar setup-wizard shortcut and unlocks the dev-only test LLM + dummy workflows,
+so a packaged build can use them.
+
+**Developer mode** is `npm run dev` or `showDebugSettingsInUI`: `isDeveloperMode()`
+(`electron/kernel/developerMode.ts`) in main, `developerMode()` (`store/debugSettings.ts`) in the
+renderer. Besides the test LLM and dummy workflows it gates Agent Settings' "Use the real system
+shell in this folder". The toggle is hidden outside it, and main clamps `unsandboxed` to `false`
+in `ensureSession` too, because the per-folder opt-ins stay persisted and a stale one must
+never reach an end user's build.
 
 Two things are deliberately not flags any more. DevTools follows `openDevConsoleOnStartup`
 alone, whose default is "on when unpackaged" — main falls back to `!app.isPackaged` when the
@@ -1318,7 +1339,9 @@ and an install without one behaves exactly as before. What this costs is package
 exporters), so they belong in the third-party notices. Both are `asarUnpack`ed: Pi loads
 the extension from its **TypeScript source** through jiti, which wants a real path on disk.
 The import stays dynamic regardless — a build that somehow lacks the SDK must lose its
-traces, not its startup.
+traces, not its startup. `lmnr-cli` (a dependency of `@lmnr-ai/lmnr` the SDK never loads) and
+its `giget` are excluded in `build/build-config.json`: `giget` bundles a vulnerable node-tar
+into its `dist`, which `npm audit` cannot see.
 
 **Point the app at an instance.** Which Laminar it is does not matter — the team's
 self-hosted one, Laminar Cloud, or a stack you brought up yourself — because the

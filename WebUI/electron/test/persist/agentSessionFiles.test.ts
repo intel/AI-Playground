@@ -214,6 +214,19 @@ describe('migrateLegacyAgentSessions', () => {
 })
 
 describe('saveAgentSession', () => {
+  it('keeps the channel an Answer came from across a reload', async () => {
+    const answer = {
+      id: 'm2',
+      role: 'user',
+      metadata: { origin: 'slack' },
+      parts: [{ type: 'text', text: 'make it faster' }],
+    }
+    await saveAgentSession(record('aipg-agent-1', { messages: [answer] }))
+    const boot = await bootstrapAgentSessions()
+    if (boot.status !== 'ok') throw new Error(boot.status)
+    expect(boot.sessions[0].messages).toEqual([answer])
+  })
+
   it('writes the record atomically and upserts its index entry', async () => {
     await saveAgentSession(record('aipg-agent-1', { updatedAt: 5 }))
     const doc = await readJson(path.join(dirs.real, 'aipg-agent-1.json'))
@@ -230,6 +243,51 @@ describe('saveAgentSession', () => {
     await saveAgentSession(record('aipg-agent-1', { updatedAt: 9 }))
     const indexAgain = await readJson(path.join(dirs.real, 'index.json'))
     expect(indexAgain.sessions).toEqual([{ id: 'aipg-agent-1', updatedAt: 9 }])
+  })
+
+  it('keeps Session Settings and the response locale across a save and a restart', async () => {
+    const { AgentSessionRecordSchema } = await import('@/types/agentSessionIpc')
+    const settings = {
+      backend: 'llamaCPP',
+      cloudProviderId: 'zai',
+      device: { id: 'GPU.0', uuid: 'u-arc' },
+      model: 'Qwen3-9B',
+      contextSize: 32768,
+      contextSizeEdited: true,
+      thinkingEnabled: false,
+      planningThinkingOnly: true,
+      capabilities: ['media', 'mcp:blender'],
+      embeddingModel: 'bge-small',
+      toolDelegationEnabled: true,
+      builtinToolEnablement: { captureScreenshot: true },
+      builtinToolPresetEnablement: { 'Flux.1-Schnell': false },
+      builtinToolDefaultPresets: { 'comfyUI:image': 'Z-Image' },
+    }
+    const saved = record('aipg-agent-1', { presetName: 'Agent', settings, responseLocale: 'de' })
+    await saveAgentSession(AgentSessionRecordSchema.parse(saved))
+
+    resetAgentSessionFilesForTest()
+    const boot = await bootstrapAgentSessions()
+    if (boot.status !== 'ok') throw new Error(`unexpected bootstrap ${boot.status}`)
+    expect(boot.sessions[0]).toMatchObject({ settings, responseLocale: 'de' })
+  })
+
+  it('keeps the Task a session was started by across a save and a restart', async () => {
+    const { AgentSessionRecordSchema } = await import('@/types/agentSessionIpc')
+    const saved = record('aipg-agent-1', { presetName: 'Agent', taskId: 'task-1' })
+    await saveAgentSession(AgentSessionRecordSchema.parse(saved))
+
+    resetAgentSessionFilesForTest()
+    const boot = await bootstrapAgentSessions()
+    if (boot.status !== 'ok') throw new Error(`unexpected bootstrap ${boot.status}`)
+    expect(boot.sessions[0].taskId).toBe('task-1')
+  })
+
+  it('still loads a record saved without settings', async () => {
+    await saveAgentSession(record('aipg-agent-1'))
+    const boot = await bootstrapAgentSessions()
+    if (boot.status !== 'ok') throw new Error(`unexpected bootstrap ${boot.status}`)
+    expect(boot.sessions[0].settings).toBeUndefined()
   })
 
   it('repairs an orphaned tool call before the file is written', async () => {

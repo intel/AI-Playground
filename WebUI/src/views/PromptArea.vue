@@ -4,7 +4,69 @@
       <div v-if="contextError" class="flex items-center gap-3">
         <p class="text-red-500">{{ contextError }}</p>
       </div>
+      <div
+        v-if="agentSettingsProblems.length > 0"
+        role="alert"
+        aria-label="Agent session settings unusable"
+        class="w-full max-w-3xl text-sm text-amber-500 flex flex-col gap-1"
+      >
+        <p>{{ languages?.AGENT_SETTINGS_UNUSABLE }}</p>
+        <p v-for="problem in agentSettingsProblems" :key="`${problem.field}:${problem.value}`">
+          {{ describeSettingsProblem(problem) }}
+        </p>
+      </div>
+      <div
+        v-if="lockingTask"
+        role="status"
+        class="w-full max-w-3xl flex items-center gap-3 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm"
+      >
+        <p class="flex-1 min-w-0">{{ lockedNote }}</p>
+        <Button
+          variant="secondary"
+          size="sm"
+          class="h-7 px-2 text-xs"
+          :aria-label="(languages?.AGENT_TASKS_STOP ?? '').replace('{name}', lockingTask.name)"
+          @click="agentTasks.stopTask(lockingTask.id)"
+        >
+          <StopIcon class="size-3.5" aria-hidden="true" />
+          {{ languages?.AGENT_TASK_STOP_RUN }}
+        </Button>
+      </div>
+      <div
+        v-else-if="promptRun"
+        role="status"
+        class="w-full max-w-3xl flex items-center gap-3 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm"
+      >
+        <p class="flex-1 min-w-0">{{ promptRunNote }}</p>
+        <Button
+          variant="secondary"
+          size="sm"
+          class="h-7 px-2 text-xs"
+          @click="agentTasks.stopPromptRun(agentMode.openSessionId)"
+        >
+          <StopIcon class="size-3.5" aria-hidden="true" />
+          {{ languages?.AGENT_STEPS_STOP }}
+        </Button>
+      </div>
+      <div
+        v-if="kmWarmupNote"
+        role="status"
+        aria-label="Document pre-reading"
+        class="w-full max-w-3xl flex items-center gap-3 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm"
+      >
+        <p class="flex-1 min-w-0">{{ kmWarmupNote }}</p>
+        <Button
+          variant="secondary"
+          size="sm"
+          class="h-7 px-2 text-xs"
+          @click="textInference.cancelKmWarmup()"
+        >
+          <StopIcon class="size-3.5" aria-hidden="true" />
+          {{ languages?.KM_WARMUP_CANCEL }}
+        </Button>
+      </div>
       <p class="text-2xl font-bold">Let's Generate</p>
+      <ModelDownloadCard v-if="downloadGroup" :group="downloadGroup" />
       <div class="w-full max-w-3xl flex flex-col">
         <PromptStatusBar />
         <!-- RAG Documents Display (only when RAG is enabled and has documents) -->
@@ -35,8 +97,9 @@
             </button>
           </div>
         </div>
+        <DemoSamplePrompts v-if="demoMode.promptLocked" inline class="mb-2" />
         <div class="relative w-full">
-          <template v-if="demoMode.enabled && isFirstPrompt">
+          <template v-if="demoMode.showSamplePrompts && isFirstPrompt && !demoMode.promptLocked">
             <Popover :open="isTextareaFocused">
               <PopoverAnchor as-child>
                 <div
@@ -74,6 +137,7 @@
             @blur="isTextareaFocused = false"
             v-model="prompt"
             :disabled="isTextAreaDisabled"
+            :readonly="demoMode.promptLocked"
             @keydown="fastGenerate"
           ></textarea>
 
@@ -82,6 +146,8 @@
           <div
             v-else
             class="flex h-48 w-full flex-col items-center justify-center gap-4 rounded-md border border-border bg-background/50 px-4 pb-16 pt-3"
+            :class="{ 'pointer-events-none opacity-50': downloadGroup }"
+            :aria-disabled="!!downloadGroup"
           >
             <p v-if="!sttAvailable" class="text-sm text-amber-500">
               <template v-if="productModeStore.isNvidiaModeSelected">
@@ -318,7 +384,8 @@
               id="camera-button"
               class="bg-muted hover:bg-muted/80 text-foreground rounded-lg px-3 py-1.5"
               variant="secondary"
-              v-if="promptStore.getCurrentMode() === 'chat'"
+              v-if="promptStore.getCurrentMode() === 'chat' && !demoMode.promptLocked"
+              :disabled="!!downloadGroup"
               @click="handleCameraClick"
               title="Capture image from camera"
             >
@@ -328,12 +395,13 @@
               id="microphone-button"
               class="bg-muted hover:bg-muted/80 text-foreground rounded-lg px-3 py-1.5"
               variant="secondary"
-              v-if="promptStore.getCurrentMode() === 'chat'"
+              v-if="promptStore.getCurrentMode() === 'chat' && !demoMode.promptLocked"
               @click="handleRecordingClick"
               :disabled="
                 (!sttAvailable && !audioRecorder.isRecording) ||
                 audioRecorder.isTranscribing ||
-                preparingStt
+                preparingStt ||
+                !!downloadGroup
               "
               :title="
                 preparingStt ? 'Starting speech service…' : sttAvailable ? '' : sttUnavailableHint
@@ -369,20 +437,40 @@
               class="px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground rounded-lg text-sm font-normal"
               @click="handleAdvancedSettingsClick"
             >
-              {{ mapModeToLabel(promptStore.getCurrentMode()) }} Settings
+              {{ settingsLabel }}
             </Button>
             <!-- Send / stop / loading cluster — hidden for the STT preset, which
                  submits via its own record/upload controls. -->
-            <template v-if="!isSttPreset">
-              <Button
-                v-if="readyForNewSubmit"
-                @click="handleSubmitPromptClick"
-                id="send-button"
-                aria-label="Send"
-                class="px-3 py-1.5 bg-primary hover:bg-primary/80 rounded-lg text-sm min-w-[44px]"
-              >
-                →
-              </Button>
+            <template v-if="!isSttPreset && !downloadGroup">
+              <TooltipProvider v-if="readyForNewSubmit" :delay-duration="200">
+                <Tooltip v-if="canRunSteps">
+                  <TooltipTrigger as-child>
+                    <Button
+                      @click="handleRunStepsClick"
+                      :aria-label="languages?.AGENT_STEPS_RUN"
+                      :disabled="agentSettingsProblems.length > 0 || isSlashCommand"
+                      class="px-3 py-1.5 bg-primary hover:bg-primary/80 rounded-lg text-sm min-w-[44px] flex items-center justify-center"
+                    >
+                      <PlayIcon class="size-4" aria-hidden="true" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{{ languages?.AGENT_STEPS_RUN_TIP }}</TooltipContent>
+                </Tooltip>
+                <Tooltip :disabled="!canRunSteps">
+                  <TooltipTrigger as-child>
+                    <Button
+                      @click="handleSubmitPromptClick"
+                      id="send-button"
+                      aria-label="Send"
+                      :disabled="agentSettingsProblems.length > 0 || holdingForKmWarmup"
+                      class="px-3 py-1.5 bg-primary hover:bg-primary/80 rounded-lg text-sm min-w-[44px]"
+                    >
+                      →
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{{ languages?.AGENT_STEPS_SEND_TIP }}</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
               <Button
                 v-else-if="!isStopping"
                 @click="handleCancelClick"
@@ -451,7 +539,13 @@ import {
 } from '@/assets/js/store/imageGenerationPresets.ts'
 import { useOpenAiCompatibleChat } from '@/assets/js/store/openAiCompatibleChat'
 import { useAgentMode } from '@/assets/js/store/agentMode'
+import { useAgentTasks } from '@/assets/js/store/agentTasks'
+import {
+  describeSettingsProblem as describeProblem,
+  type SessionSettingsProblem,
+} from '@/lib/sessionSettingsProblems'
 import { useOemBranding } from '@/assets/js/store/oemBranding'
+import { useModeSettingsLabel } from '@/assets/js/modeSettingsLabel'
 import { MODE_TO_CATEGORIES, MODE_TO_PRESET_TYPE, buttonModeFor } from '@/lib/presetModes'
 import { useConversations, HOME_AGENT_CHAT_PRESET_NAME } from '@/assets/js/store/conversations'
 import { useHomeAgent } from '@/assets/js/store/homeAgent'
@@ -459,16 +553,27 @@ import { useBackendServices } from '@/assets/js/store/backendServices'
 import { useActivities } from '@/assets/js/store/activities'
 import { useErrors } from '@/assets/js/store/errors'
 import { useTextInference } from '@/assets/js/store/textInference'
+import { kmWarmupLabel } from '@/assets/js/phisonKmRag'
 import type { IndexedDocument, ValidFileExtension } from '@/types/rag'
 import { useI18N } from '@/assets/js/store/i18n'
 import { usePresets, type ChatPreset, type Preset } from '@/assets/js/store/presets'
+import { isSamplePrompt } from '@/lib/demoSamplePrompts'
 import { usePresetSwitching } from '@/assets/js/store/presetSwitching'
 import { useProductMode } from '@/assets/js/store/productMode'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { PlusIcon, PaperClipIcon, MusicalNoteIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import {
+  PlusIcon,
+  PaperClipIcon,
+  MusicalNoteIcon,
+  StopIcon,
+  XMarkIcon,
+} from '@heroicons/vue/24/outline'
+import { PlayIcon } from '@heroicons/vue/24/solid'
 import AcerCameraIcon from '@/components/AcerCameraIcon.vue'
 import { Label } from '@/components/ui/label'
-import { useDropZone, useEventListener } from '@vueuse/core'
+import { useDropZone, useEventListener, useNow } from '@vueuse/core'
+import { modelDownloads } from '@/assets/js/models/modelDownloadQueue'
+import ModelDownloadCard from '@/components/ModelDownloadCard.vue'
 import * as toast from '@/assets/js/toast'
 import Button from '@/components/ui/button/Button.vue'
 import PromptStatusBar from '@/components/PromptStatusBar.vue'
@@ -477,6 +582,8 @@ import CameraCapture from '@/components/CameraCapture.vue'
 import { useDemoMode, type DemoButtonId } from '@/assets/js/store/demoMode'
 import DemoSamplePrompts from '@/components/DemoSamplePrompts.vue'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { promptBusy, promptOnBusyChange } from '@/lib/promptBusy'
+import { stepPrompts } from '@/lib/taskSteps'
 
 const instance = getCurrentInstance()
 const audioRecorder = useAudioRecorder()
@@ -485,10 +592,11 @@ const i18nState = useI18N().state
 const prompt = ref('')
 const promptStore = usePromptStore()
 const imageGeneration = useImageGenerationPresets()
-const processingDebounceTimer = ref<number | null>(null)
 const openAiCompatibleChat = useOpenAiCompatibleChat()
 const agentMode = useAgentMode()
+const agentTasks = useAgentTasks()
 const oemBranding = useOemBranding()
+const settingsLabel = useModeSettingsLabel(() => promptStore.getCurrentMode())
 const textInference = useTextInference()
 const conversations = useConversations()
 const activities = useActivities()
@@ -663,7 +771,7 @@ async function selectPresetFromPicker(mode: ModeType, preset: Preset) {
     } else if (onHomeAgentThread) {
       conversations.addNewConversation()
     }
-    toast.success(`Switched to ${preset.name}`)
+    toast.success(`Switched to ${oemBranding.presetLabel(preset.name)}`)
   } else if (result.error) {
     toast.error(`Failed to switch preset: ${result.error}`)
   }
@@ -723,7 +831,7 @@ audioRecorder.registerRecordingCompleteHandler(async (wavBlob) => {
 })
 
 audioRecorder.registerTranscriptionCallback((text) => {
-  if (isSttPreset.value) return
+  if (isSttPreset.value || demoMode.promptLocked) return
   prompt.value = text
   // Mark this as a voice-originated turn so the reply can be auto-spoken.
   pendingVoiceTurn.value = true
@@ -750,7 +858,21 @@ const canAttachAudio = computed(
 )
 
 // Should show image upload button (conditional for ComfyUI presets)
+// The session or conversation on screen waiting on a Model Download: its card shows
+// above the prompt, which takes no input until then; presets and modes still switch.
+const downloadGroup = computed(() => {
+  const mode = promptStore.getCurrentMode()
+  const key =
+    mode === 'agent'
+      ? agentMode.openSessionId
+      : mode === 'chat' || mode === 'audio'
+        ? conversations.activeKey
+        : ''
+  return key && modelDownloads().snapshot(key) ? key : ''
+})
+
 const shouldShowImageUploadButton = computed(() => {
+  if (downloadGroup.value || demoMode.promptLocked) return false
   const mode = promptStore.getCurrentMode()
   const comfyUiModes: ModeType[] = ['imageGen', 'imageEdit', 'video']
 
@@ -832,20 +954,51 @@ function removeImage(index: number) {
   openAiCompatibleChat.fileInput = openAiCompatibleChat.fileInput.filter((_, i) => i !== index)
 }
 
-// Busy state is unified through the activity sink: in addition to the streaming /
-// generation flags, any active chat activity for the current conversation (backend
-// prep, RAG search, tool resolution, thinking) keeps the prompt area in its busy
-// state so the send/stop control matches the in-turn activity indicator.
-const isProcessing = computed(
-  () =>
-    openAiCompatibleChat.processing ||
-    imageGeneration.processing ||
-    // Model/backend load runs before the chat stream starts (so `processing` is
-    // still false); keep the busy state up for it too, so the send/stop control
-    // is the single, complete signal for "is the app working on this turn".
-    textInference.isPreparingBackend ||
-    agentMode.processing ||
-    activities.chatActivity(conversations.activeKey) !== null,
+const lockingTask = computed(() =>
+  promptStore.getCurrentMode() === 'agent'
+    ? agentTasks.taskLockingSession(agentMode.openSessionId)
+    : undefined,
+)
+
+const lockedNote = computed(() =>
+  (languages?.AGENT_TASK_SESSION_LOCKED ?? '').replace('{name}', lockingTask.value?.name ?? ''),
+)
+
+const promptRun = computed(() =>
+  promptStore.getCurrentMode() === 'agent'
+    ? agentTasks.promptRunOf(agentMode.openSessionId)
+    : undefined,
+)
+
+// KM questions wait for the document warmup; the chat store enforces it, this shows it.
+const holdingForKmWarmup = computed(
+  () => isChatLikeMode.value && textInference.kmWarmupBlocking && textInference.isPhisonKmRag,
+)
+const warmupClock = useNow({ interval: 1000 })
+const kmWarmupNote = computed(() =>
+  holdingForKmWarmup.value && textInference.kmWarmupStatus
+    ? kmWarmupLabel(textInference.kmWarmupStatus, warmupClock.value.getTime(), languages ?? {})
+    : '',
+)
+
+const promptRunNote = computed(() =>
+  (languages?.AGENT_STEPS_RUNNING ?? '')
+    .replace('{step}', String(promptRun.value?.stepIndex ?? ''))
+    .replace('{count}', String(promptRun.value?.stepCount ?? '')),
+)
+
+// Busy state follows only what the prompt bar would send to (`promptBusy`). For the
+// open conversation that includes any chat activity on it (backend prep, a queued
+// turn, RAG search, tool resolution, thinking), so send/stop matches the in-turn
+// activity indicator.
+const isProcessing = computed(() =>
+  promptBusy(promptStore.getCurrentMode(), {
+    agentSession:
+      agentMode.processing || lockingTask.value !== undefined || promptRun.value !== undefined,
+    conversation:
+      openAiCompatibleChat.processing || activities.chatActivity(conversations.activeKey) !== null,
+    panelRun: imageGeneration.processing,
+  }),
 )
 
 const isStopping = computed(() => imageGeneration.stopping)
@@ -879,7 +1032,7 @@ const isFirstPrompt = computed(() => {
   const isFirstImageEditPrompt =
     mode === 'imageEdit' &&
     !imageGeneration.processing &&
-    (!imageGeneration.selectedEditedImageId || (demoMode.enabled && !hasCompletedImageEditOutput))
+    (!imageGeneration.selectedEditedImageId || (demoMode.guidance && !hasCompletedImageEditOutput))
 
   return isFirstChatPrompt || isFirstImageGenPrompt || isFirstImageEditPrompt
 })
@@ -904,31 +1057,19 @@ const isPromptModifiable = computed(() => {
 })
 
 const isTextAreaDisabled = computed(() => {
-  return !readyForNewSubmit.value || !isPromptModifiable.value
+  return !readyForNewSubmit.value || !isPromptModifiable.value || !!downloadGroup.value
 })
 
 const contextError = computed(() => openAiCompatibleChat.error)
 
-watch(isProcessing, (newValue, oldValue) => {
-  if (processingDebounceTimer.value !== null) {
-    clearTimeout(processingDebounceTimer.value)
-    processingDebounceTimer.value = null
-  }
-
-  if (oldValue === true && newValue === false) {
-    // Only clear the prompt in the chat-like modes (chat, agent, audio); persist it
-    // for the ComfyUI modes (imageGen, imageEdit, video)
-    if (isChatLikeMode.value) {
-      processingDebounceTimer.value = window.setTimeout(() => {
-        prompt.value = ''
-        promptStore.promptSubmitted = false
-        processingDebounceTimer.value = null
-      }, 1000)
-    } else {
-      // For ComfyUI modes, just reset the submitted flag but keep the prompt
-      promptStore.promptSubmitted = false
-    }
-  }
+watch(isProcessing, (busy, wasBusy) => {
+  const { clearPrompt, resetSubmitted } = promptOnBusyChange(promptStore.getCurrentMode(), {
+    busy,
+    wasBusy,
+    submitted: promptStore.promptSubmitted,
+  })
+  if (clearPrompt) prompt.value = ''
+  if (resetSubmitted) promptStore.promptSubmitted = false
 })
 
 // Sync prompt from store to textarea when switching to ComfyUI modes
@@ -970,6 +1111,7 @@ watch(
 )
 
 function getTextAreaPlaceholder() {
+  if (demoMode.promptLocked) return languages?.DEMO_MODE_PROMPT_LOCKED || ''
   // The TTS preset runs in 'chat' mode but takes literal text to speak, not a
   // chat prompt — so it needs its own placeholder.
   const active = presetsStore.activePreset
@@ -1001,14 +1143,54 @@ function getTextAreaPlaceholder() {
   }
 }
 
+/** A sent Agent session whose stored settings cannot be used blocks Send (see agentMode). */
+const agentSettingsProblems = computed(() =>
+  promptStore.getCurrentMode() === 'agent' ? agentMode.settingsProblems : [],
+)
+
+function describeSettingsProblem(problem: SessionSettingsProblem): string {
+  return describeProblem(problem, languages as unknown as Record<string, string>)
+}
+
 function handleSubmitPromptClick() {
+  if (agentSettingsProblems.value.length > 0 || downloadGroup.value) return
+  if (holdingForKmWarmup.value) {
+    toast.warning(languages?.KM_WARMUP_BLOCKED ?? '')
+    return
+  }
   const needsPrompt = isChatLikeMode.value || imageGeneration.requiresUserPrompt
+  if (demoMode.promptLocked && !submittableWhilePromptLocked(needsPrompt)) {
+    toast.show(languages?.DEMO_MODE_PROMPT_LOCKED || '')
+    return
+  }
   if (needsPrompt && !prompt.value.trim()) {
     toast.error(languages?.COM_ERROR_NO_MESSAGE || 'Please enter a message before sending.')
     return
   }
   emits('autoHideFooter')
   promptStore.submitPrompt(prompt.value)
+}
+
+function submittableWhilePromptLocked(needsPrompt: boolean): boolean {
+  if (!prompt.value.trim()) return !needsPrompt
+  return isSamplePrompt(demoMode.samplePrompts, promptStore.getCurrentMode(), prompt.value)
+}
+
+/** Agent Maker sessions with Steps can carry them out; Send then talks to the agent alone. */
+const canRunSteps = computed(
+  () =>
+    promptStore.getCurrentMode() === 'agent' &&
+    agentMode.sessionScoped &&
+    stepPrompts(agentMode.openSteps).length > 0,
+)
+
+const isSlashCommand = computed(() => prompt.value.trim().startsWith('/'))
+
+function handleRunStepsClick() {
+  if (agentSettingsProblems.value.length > 0 || isSlashCommand.value) return
+  emits('autoHideFooter')
+  promptStore.promptSubmitted = true
+  void agentTasks.runSteps(prompt.value)
 }
 
 function handleCancelClick() {
@@ -1265,7 +1447,7 @@ function handlePlusIconClick(event: MouseEvent) {
     event.preventDefault()
     return
   }
-  if (demoMode.enabled) {
+  if (!demoMode.allowAttachments) {
     event.preventDefault()
     toast.show('Clicking this feature is disabled during demo.')
     return
@@ -1360,7 +1542,18 @@ async function addDocumentsToRagList(files: File[]) {
         if (!existingDoc.isChecked) {
           textInference.updateFileCheckStatus(existingDoc.hash, true)
         }
-        // If already checked, do nothing
+        // Under KM a re-upload goes through indexing, which warms it unless already warmed.
+        // A fresh stub: the list entry is reactive, and IPC cannot clone it.
+        if (textInference.isPhisonKmRag) {
+          await textInference.addDocumentToRagList({
+            filename: existingDoc.filename,
+            filepath: existingDoc.filepath,
+            type: existingDoc.type,
+            splitDB: [],
+            hash: '',
+            isChecked: true,
+          })
+        }
         continue
       }
 
@@ -1387,7 +1580,14 @@ async function addDocumentsToRagList(files: File[]) {
 
 // Handle drag and drop
 async function onDrop(files: File[] | null) {
-  if (!files || files.length === 0) return
+  if (
+    !files ||
+    files.length === 0 ||
+    downloadGroup.value ||
+    demoMode.promptLocked ||
+    !demoMode.allowAttachments
+  )
+    return
 
   if (promptStore.getCurrentMode() === 'agent') {
     await agentMode.attachFiles(files)
@@ -1482,7 +1682,7 @@ const { isOverDropZone } = useDropZone(textareaRef, {
 // Handle clipboard paste for images
 function handlePaste(event: ClipboardEvent) {
   // Block image paste when vision is not supported
-  if (!canAttachImages.value) return
+  if (!canAttachImages.value || demoMode.promptLocked || !demoMode.allowAttachments) return
 
   const items = event.clipboardData?.items
   if (!items) return

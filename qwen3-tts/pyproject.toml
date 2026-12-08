@@ -26,9 +26,10 @@ dependencies = [
   # certifi 2026.10.19: clears GHSA-6q48-6c7w-9gw2 (emSign roots with compromised
   # intermediate CA keys). Transitive via requests / huggingface_hub.
   "certifi>=2026.10.19",
-  # filelock 4.2.1: clears GHSA-v4x8-3wr5-3wq8, GHSA-9vhv-jxww-xfm5 and
-  # GHSA-567q-5qvw-pf92. Transitive via torch / huggingface_hub / transformers.
-  "filelock>=4.2.1",
+  # filelock 4.3.0: clears the 30 lock-recovery / lock-database advisories fixed there
+  # (GHSA-jcf5-mpj4-xfg8, GHSA-fmp2-7mgr-gp5h, ...); 4.2.1 cleared GHSA-v4x8-3wr5-3wq8,
+  # GHSA-9vhv-jxww-xfm5 and GHSA-567q-5qvw-pf92. Transitive via torch / huggingface_hub / transformers.
+  "filelock>=4.3.0",
   # setuptools 84.1.0: clears GHSA-xmj3-9gf7-h52w (path escape via
   # namespace_packages.txt in legacy wheel installs).
   "setuptools>=84.1.0",

@@ -26,5 +26,51 @@
     "mode-button-imageEdit",
     "app-settings-button",
     "advanced-settings-button"
-  ]
+  ],
+  "presetOverrides": {
+    "Sketch to Photo": {
+      "settings": {
+        "Reference Image": {
+          "modifiable": false
+        }
+      }
+    },
+    "Inpaint": {
+      "settings": {
+        "Input Image": {
+          "modifiable": false
+        }
+      }
+    },
+    "Outpaint": {
+      "settings": {
+        "Input Image": {
+          "modifiable": false
+        }
+      }
+    },
+    "Upscale": {
+      "settings": {
+        "Input Image": {
+          "modifiable": false
+        }
+      }
+    },
+    "Edit by Prompt 2": {
+      "settings": {
+        "Reference Image (1)": {
+          "modifiable": false
+        },
+        "Reference Image (2)": {
+          "modifiable": false
+        },
+        "Reference Image (3)": {
+          "modifiable": false
+        },
+        "Reference Image (4)": {
+          "modifiable": false
+        }
+      }
+    }
+  }
 }

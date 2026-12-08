@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PLANNING_PHASE_CAPABILITY_IDS } from '@/types/agentCapabilities'
 
 // Capability resolution: which capabilities a session gets, what they contribute,
 // and when their tools start dormant. The capability modules reach Electron, the
@@ -131,8 +132,8 @@ describe('the capability catalog', () => {
     expect(ids.indexOf('mcp:filesystem')).toBeLessThan(ids.indexOf('media'))
   })
 
-  it('defaults to media, web debugging and document search, with memory opt-in', () => {
-    expect([...DEFAULT_CAPABILITY_IDS]).toEqual(['media', 'web-debug', 'rag'])
+  it('defaults to media, web debugging, document search, web access and notifications, with memory opt-in', () => {
+    expect([...DEFAULT_CAPABILITY_IDS]).toEqual(['media', 'web-debug', 'rag', 'web', 'notify'])
   })
 
   it('reports availability and commands for the settings UI', () => {
@@ -154,6 +155,13 @@ describe('the capability catalog', () => {
     const listed = listCapabilities(hostWith()).map(({ id }) => id)
     expect(listed).not.toContain('game-studio')
     expect(listed).not.toContain('game-studio-quick')
+  })
+
+  it('names exactly the capabilities that end a planning phase', () => {
+    const withPlanningEnd = capabilityCatalog()
+      .filter((capability) => capability.planningEnd)
+      .map(({ id }) => id)
+    expect([...PLANNING_PHASE_CAPABILITY_IDS].sort()).toEqual(withPlanningEnd.sort())
   })
 
   it('offers document search only when an embedding model is available', async () => {
@@ -276,6 +284,14 @@ describe('resolveCapabilities', () => {
     const send = vi.fn()
     const { setKernelEventWindow } = await import('../../kernel/kernelBus')
     setKernelEventWindow({ isDestroyed: () => false, webContents: { send } } as never)
+    // The image belongs to the open turn of the session whose tool took it.
+    const { agentTurns } = await import('../../agent/piAgentState')
+    agentTurns.set(host.sessionId, {
+      sessionId: host.sessionId,
+      turnId: 'turn-1',
+      abort: new AbortController(),
+      live: null,
+    })
 
     const resolution = await resolveCapabilities(host, ['web-debug'])
     const registry = fakeExtensionApi()
@@ -289,12 +305,15 @@ describe('resolveCapabilities', () => {
       'kernel:event',
       expect.objectContaining({
         type: 'agent-tool-image',
+        sessionId: host.sessionId,
+        turnId: 'turn-1',
         toolCallId: 'call-1',
         dataUri: expect.stringMatching(/^data:image\/png;base64,/),
         label: 'generated/shot.png',
       }),
     )
     expect(result.content[0].text).toBe('Saved screenshot to generated/shot.png')
+    agentTurns.delete(host.sessionId)
   })
 
   it('skips a capability that cannot run and says why in the log', async () => {

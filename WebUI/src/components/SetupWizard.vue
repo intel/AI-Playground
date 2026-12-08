@@ -14,6 +14,8 @@
       @done="wizard.finishCloudModeSetup()"
     />
 
+    <DemoModeSetupPage v-else-if="wizard.wizardPage === 'demoModeSetup'" />
+
     <template v-else>
       <div class="px-12 py-5 max-w-5xl w-5xl">
         <h1 class="text-center py-1 px-4 rounded-sm text-3xl font-bold">
@@ -284,6 +286,24 @@
                     </SettingsMenu>
                   </template>
                 </SetupWizardRow>
+
+                <SetupWizardRow
+                  :row="demoModeRow"
+                  compact
+                  @toggle="(v) => wizard.toggleDemoMode(v)"
+                >
+                  <template #options>
+                    <SettingsMenu
+                      v-model:open="demoModeMenuOpen"
+                      :label="demoModeRow.displayName"
+                      :title="t('SETUP_WIZARD_DEMO_MODE_OPTIONS')"
+                    >
+                      <DropdownMenuItem @select="openDemoModeSetup">{{
+                        languages.COM_GO_TO_SETUP || 'Setup'
+                      }}</DropdownMenuItem>
+                    </SettingsMenu>
+                  </template>
+                </SetupWizardRow>
               </SetupWizardGroup>
 
               <!-- Inference engines and everything not grouped above. -->
@@ -320,24 +340,7 @@
 
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-1.5">
-                    <span
-                      class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-emerald-600 dark:text-emerald-400"
-                      aria-hidden="true"
-                    >
-                      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none">
-                        <path
-                          d="M4 7a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V7z"
-                          stroke="currentColor"
-                          stroke-width="1.75"
-                        />
-                        <path
-                          d="M8 11h8M8 15h5"
-                          stroke="currentColor"
-                          stroke-width="1.5"
-                          stroke-linecap="round"
-                        />
-                      </svg>
-                    </span>
+                    <PhisonPascariMark class="h-6 w-6 rounded" />
                     <span class="text-sm font-medium leading-tight">{{
                       wizard.phisonAidaptivRow.displayName
                     }}</span>
@@ -447,6 +450,7 @@ import type { BackendServiceName } from '@/assets/js/store/backendServices'
 import { CORE_DEPENDENT_BACKENDS } from '@/lib/wizardInstallDefaults'
 import { HYBRID_CLOUD_NAME } from '@/lib/cloudModeName'
 import { useProductMode } from '@/assets/js/store/productMode'
+import { useDemoMode } from '@/assets/js/store/demoMode'
 import { useCloudMode } from '@/assets/js/store/cloudMode'
 import { useGlobalSetup } from '@/assets/js/store/globalSetup'
 import { useI18N } from '@/assets/js/store/i18n'
@@ -466,14 +470,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import PhisonAidaptivOptions from '@/components/PhisonAidaptivOptions.vue'
+import PhisonPascariMark from '@/components/PhisonPascariMark.vue'
 import ErrorDetailsModal from '@/components/ErrorDetailsModal.vue'
 import LanguageSelector from '@/components/LanguageSelector.vue'
 import HomeAgentSetupPage from '@/components/HomeAgentSetupPage.vue'
 import CloudModeSetupPage from '@/components/CloudModeSetupPage.vue'
+import DemoModeSetupPage from '@/components/DemoModeSetupPage.vue'
 
 const wizard = useSetupWizard()
 const productModeStore = useProductMode()
 const cloudMode = useCloudMode()
+const demoMode = useDemoMode()
 const globalSetup = useGlobalSetup()
 const i18n = useI18N()
 const languages = i18n.state
@@ -714,6 +721,32 @@ const cloudMenuOpen = ref(false)
 function openCloudSetup() {
   cloudMenuOpen.value = false
   void wizard.openCloudModeSetup()
+}
+
+// Kept out of the group's master switch: Demo Mode needs a passcode and locks the app.
+const demoModeRow = computed<SetupWizardRowView>(() => {
+  const enabled = wizard.demoModeView.enabled
+  return {
+    displayName: t('SETUP_WIZARD_DEMO_MODE'),
+    infoTooltip: t('SETUP_WIZARD_DEMO_MODE_INFO'),
+    statusColor: mapStatusToColor(enabled ? 'notYetStarted' : 'notInstalled'),
+    statusText: !enabled
+      ? t('SETUP_WIZARD_DEMO_MODE_OFF')
+      : demoMode.policyPresent && !wizard.demoModeChanged
+        ? t('DEMO_MODE_SET_BY_ADMIN')
+        : t('SETUP_WIZARD_DEMO_MODE_PENDING'),
+    versionDisplay: '',
+    enabled,
+    toggleTooltip: enabled
+      ? t('SETUP_WIZARD_DEMO_MODE_TOGGLE_OFF')
+      : t('SETUP_WIZARD_DEMO_MODE_TOGGLE_ON'),
+  }
+})
+
+const demoModeMenuOpen = ref(false)
+function openDemoModeSetup() {
+  demoModeMenuOpen.value = false
+  wizard.openDemoModeSetup()
 }
 
 function openDebug() {

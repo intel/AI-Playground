@@ -81,6 +81,7 @@ const {
   setChatEngineDeps,
   resetChatEngineDepsForTest,
   buildToolSet,
+  NO_TOOLS_NOTE,
 } = await import('../../chat/turnEngine')
 const { setChatModelDeps, resetChatModelDepsForTest } = await import('../../chat/chatModelMain')
 const {
@@ -94,7 +95,8 @@ const { setKernelEventWindow, resetKernelBusForTest, onKernelEvent } =
 const { handleChatAnswer, resetChatAskForTest } = await import('../../chat/chatAsk')
 const { listMcpServers, getMcpServerStatus, invokeMcpServerTool } =
   await import('../../adapters/mcp/mcpManager')
-const { resetOrchestratorForTest } = await import('../../kernel/orchestrator')
+const orchestrator = await import('../../kernel/orchestrator')
+const { resetOrchestratorForTest } = orchestrator
 
 type SentPayload = Record<string, unknown> & { channel?: string }
 
@@ -1283,6 +1285,57 @@ describe('turn engine', () => {
     expect(content).not.toContain('Off')
   })
 
+  it('sends no tools and runs none when tool calling is not allowed', async () => {
+    setChatEngineDeps({ readMediaAsDataUri, toolCallingAllowed: () => false })
+    vi.mocked(listMcpServers).mockReturnValue([
+      { id: 's1', name: 'Serv', instructions: 'Do things' },
+    ] as never)
+    vi.mocked(getMcpServerStatus).mockReturnValue({ state: 'running' } as never)
+    queueFetchMock(sse(textChunks('just text')))
+    const { turnId } = submitChatTurn(
+      turnRequest({
+        tools: [
+          { name: 'comfyUI', description: 'Generate', inputSchema: { type: 'object' } },
+          { name: 'media', description: 'Create media', inputSchema: { type: 'object' } },
+        ],
+        mediaAgent: {
+          system: 'You are the media specialist.',
+          toolSpecs: [{ name: 'comfyUI', description: 'Create images', inputSchema: {} }],
+        },
+        includeMcpInstructions: true,
+      }),
+    )
+    await waitForTurnDone(turnId)
+
+    expect(requests).toHaveLength(1)
+    expect(requests[0].body.tools).toBeUndefined()
+    const system = String(bodyMessages().find((m) => m.role === 'system')!.content)
+    expect(system).not.toContain('# MCP server instructions')
+    expect(system).toContain(`You are helpful.\n\n${NO_TOOLS_NOTE}`)
+    expect(executeChatComfyToolMock).not.toHaveBeenCalled()
+    expect(runMediaAgentInMainMock).not.toHaveBeenCalled()
+  })
+
+  it('tells the model it has no tools even with an empty system prompt', async () => {
+    setChatEngineDeps({ readMediaAsDataUri, toolCallingAllowed: () => false })
+    queueFetchMock(sse(textChunks('just text')))
+    const { turnId } = submitChatTurn(turnRequest({ systemPrompt: '' }))
+    await waitForTurnDone(turnId)
+
+    const system = bodyMessages().find((m) => m.role === 'system')
+    expect(String(system!.content).trim()).toBe(NO_TOOLS_NOTE)
+  })
+
+  it('adds no tool notice when tool calling is allowed', async () => {
+    setChatEngineDeps({ readMediaAsDataUri, toolCallingAllowed: () => true })
+    queueFetchMock(sse(textChunks('ok')))
+    const { turnId } = submitChatTurn(turnRequest())
+    await waitForTurnDone(turnId)
+
+    const system = String(bodyMessages().find((m) => m.role === 'system')!.content)
+    expect(system).not.toContain(NO_TOOLS_NOTE)
+  })
+
   it('surfaces a backend error as an error chunk, not a crash', async () => {
     vi.stubGlobal(
       'fetch',
@@ -1456,5 +1509,196 @@ describe('turn engine', () => {
     const { turnId } = submitChatTurn(turnRequest())
     await waitForTurnDone(turnId)
     expect(saveChatTurnConversation).not.toHaveBeenCalled()
+  })
+})
+
+describe('chat turns in the Turn Queue', () => {
+  const { submitTextRequest, finishTextRequest } = orchestrator
+
+  function holdAgentTurn(): Promise<void> {
+    return submitTextRequest({
+      runId: 'agent-turn',
+      conversationKey: 'session-a',
+      needsGpu: false,
+      joinsTurnQueue: true,
+      work: 'agent',
+    })
+  }
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
+
+  it('waits behind a running agent turn and only then loads its model', async () => {
+    const ensureBackendReadiness = vi.fn(async () => {})
+    setChatReadinessDeps({
+      getService: () => ({ ensureBackendReadiness, baseUrl: 'http://127.0.0.1:39101' }),
+      awaitChatWindow: vi.fn(async () => {}),
+      stopOvmsImageServer: vi.fn(async () => {}),
+      notifyHomeAgentUpstreamReady: vi.fn(),
+    })
+    await holdAgentTurn()
+    queueFetchMock(sse(textChunks('ok')))
+    const base = turnRequest()
+    const { turnId } = submitChatTurn({
+      ...base,
+      model: {
+        ...base.model,
+        readiness: { serviceName: 'llamacpp-backend', llmModelName: 'other/model.gguf' },
+      },
+    })
+    await settle()
+
+    expect(ensureBackendReadiness).not.toHaveBeenCalled()
+    expect(requests).toHaveLength(0)
+    expect(textQueueEvents().find((e) => e.runKey === turnId)).toMatchObject({
+      action: 'enqueued',
+      position: 1,
+      work: 'chat',
+      holder: 'agent',
+      conversationKey: 'conv-1',
+    })
+
+    finishTextRequest('agent-turn')
+    await waitForTurnDone(turnId)
+    expect(ensureBackendReadiness).toHaveBeenCalledTimes(1)
+    expect(requests).toHaveLength(1)
+  })
+
+  it('runs a cloud chat turn at once while an agent turn holds the place', async () => {
+    await holdAgentTurn()
+    queueFetchMock(sse(textChunks('ok')))
+    const { turnId } = submitChatTurn({
+      ...turnRequest(),
+      model: { backend: 'cloud', modelId: 'gpt-4o', baseUrl: 'http://127.0.0.1:39101' },
+    })
+    await waitForTurnDone(turnId)
+
+    expect(requests).toHaveLength(1)
+    expect(
+      textQueueEvents()
+        .filter((e) => e.runKey === turnId)
+        .map((e) => e.position),
+    ).toEqual([undefined, undefined, undefined])
+    finishTextRequest('agent-turn')
+  })
+
+  it('gives up its place while a tool waits on the user, then resumes ahead of later turns', async () => {
+    const { awaitUser } = await import('../../kernel/userWait')
+    const ensureBackendReadiness = vi.fn(async () => {})
+    setChatReadinessDeps({
+      getService: () => ({ ensureBackendReadiness, baseUrl: 'http://127.0.0.1:39101' }),
+      awaitChatWindow: vi.fn(async () => {}),
+      stopOvmsImageServer: vi.fn(async () => {}),
+      notifyHomeAgentUpstreamReady: vi.fn(),
+    })
+    const download = { answer: () => {} }
+    executeChatSpeechToolMock.mockImplementationOnce(() =>
+      awaitUser(
+        'conv-1',
+        () =>
+          new Promise((resolve) => {
+            download.answer = () => resolve({ ok: true, message: 'done' })
+          }),
+      ),
+    )
+    queueFetchMock(
+      sse(toolCallChunks('synthesizeTextToSpeech', '{"text":"hello"}')),
+      sse(textChunks('spoken')),
+    )
+    const base = turnRequest()
+    const { turnId } = submitChatTurn({
+      ...base,
+      model: {
+        ...base.model,
+        readiness: { serviceName: 'llamacpp-backend', llmModelName: 'test/model.gguf' },
+      },
+      tools: [{ name: 'synthesizeTextToSpeech', description: 'Speak', inputSchema: {} }],
+    })
+    await vi.waitFor(() => expect(executeChatSpeechToolMock).toHaveBeenCalled())
+
+    const started: string[] = []
+    const member = (runId: string) =>
+      submitTextRequest({
+        runId,
+        conversationKey: runId,
+        needsGpu: false,
+        joinsTurnQueue: true,
+        work: 'agent',
+      }).then(() => started.push(`${runId} after ${requests.length} model call(s)`))
+    await member('agent-b')
+    expect(orchestrator.turnQueueHolder()).toBe('agent-b')
+
+    const later = member('agent-c')
+    download.answer()
+    await settle()
+    expect(requests).toHaveLength(1)
+
+    finishTextRequest('agent-b')
+    await waitForTurnDone(turnId)
+    expect(requests).toHaveLength(2)
+    expect(ensureBackendReadiness).toHaveBeenCalledTimes(2)
+
+    await later
+    expect(started).toEqual(['agent-b after 1 model call(s)', 'agent-c after 2 model call(s)'])
+    finishTextRequest('agent-c')
+  })
+
+  it('gives up its place while a confirmation card is open', async () => {
+    const { setAwaitingUser } = await import('../../kernel/userWait')
+    queueFetchMock(
+      sse(toolCallChunks('configureHomeAgent', '{"temperature":0.9}')),
+      sse(textChunks('done')),
+    )
+    const { turnId } = submitChatTurn(
+      turnRequest({
+        tools: [
+          { name: 'configureHomeAgent', description: 'Configure', inputSchema: { type: 'object' } },
+        ],
+        homeAgentInference: homeAgentSnapshot(),
+      }),
+    )
+    const confirm = await vi.waitFor(() => {
+      const found = sent.find((p) => p.channel === 'chat:ask' && p.kind === 'home-agent-confirm')
+      expect(found).toBeDefined()
+      return found as { requestId: string }
+    })
+    // What the window's confirmation store reports as the card opens.
+    setAwaitingUser('conv-1', true)
+    await submitTextRequest({
+      runId: 'agent-b',
+      conversationKey: 'session-b',
+      needsGpu: false,
+      joinsTurnQueue: true,
+      work: 'agent',
+    })
+    expect(orchestrator.turnQueueHolder()).toBe('agent-b')
+
+    setAwaitingUser('conv-1', false)
+    handleChatAnswer({ requestId: confirm.requestId, result: true })
+    const apply = await vi.waitFor(() => {
+      const found = sent.find((p) => p.channel === 'chat:ask' && p.kind === 'home-agent-apply')
+      expect(found).toBeDefined()
+      return found as { requestId: string }
+    })
+    handleChatAnswer({ requestId: apply.requestId, result: { backendChanged: false } })
+    await settle()
+    expect(requests).toHaveLength(1)
+
+    finishTextRequest('agent-b')
+    await waitForTurnDone(turnId)
+    expect(requests).toHaveLength(2)
+  })
+
+  it('leaves the queue on Stop without touching the holder or reaching the server', async () => {
+    await holdAgentTurn()
+    queueFetchMock(sse(textChunks('ok')))
+    const { turnId } = submitChatTurn(turnRequest())
+    await settle()
+
+    cancelChatTurn('conv-1', turnId)
+    await waitForTurnDone(turnId)
+    expect(requests).toHaveLength(0)
+    expect(chatChunks().some((c) => c.type === 'error')).toBe(false)
+    expect(orchestrator.turnQueueHolder()).toBe('agent-turn')
+    finishTextRequest('agent-turn')
   })
 })

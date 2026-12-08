@@ -28,9 +28,11 @@ export type InstallConfig = {
    * the `resources` folder). Present only for a validated shared install.
    */
   sharedResourcesDir?: string
+  /** `$INSTDIR` of the all-users install that wrote the config. Absent on older installers. */
+  installDir?: string
 }
 
-const INSTALL_CONFIG_KEY = 'HKLM\\SOFTWARE\\AI Playground'
+export const INSTALL_CONFIG_KEY = 'HKLM\\SOFTWARE\\AI Playground'
 
 // Drive-letter absolute path. `C:relative` and UNC both fail this.
 const DRIVE_ABSOLUTE = /^[a-zA-Z]:[\\/]/
@@ -71,24 +73,65 @@ export function isTrustedOwnerSid(sid: string | null | undefined): boolean {
   return normalized.startsWith('S-1-5-80-') && normalized.length > 'S-1-5-80-'.length
 }
 
+/** Values of one `reg query` key: strings as text, `REG_DWORD`s as numbers. */
+export function parseRegistryValues(stdout: string): Map<string, string | number> {
+  const values = new Map<string, string | number>()
+  for (const line of stdout.split(/\r?\n/)) {
+    const text = line.match(/^\s+(\S+)\s+REG_(?:SZ|EXPAND_SZ)\s+(.*?)\s*$/)
+    if (text) {
+      values.set(text[1], text[2].trim())
+      continue
+    }
+    const dword = line.match(/^\s+(\S+)\s+REG_DWORD\s+0x([0-9a-fA-F]+)\s*$/)
+    if (dword) values.set(dword[1], parseInt(dword[2], 16))
+  }
+  return values
+}
+
 /** `reg query` text for the install-config values. */
 export function parseInstallRegistry(stdout: string): {
   modelFolderMode?: string
   sharedResourcesDir?: string
+  installDir?: string
 } {
-  const values = new Map<string, string>()
-  for (const line of stdout.split(/\r?\n/)) {
-    const match = line.match(/^\s+(\S+)\s+REG_(?:SZ|EXPAND_SZ)\s+(.*?)\s*$/)
-    if (!match) continue
-    values.set(match[1], match[2].trim())
+  const values = parseRegistryValues(stdout)
+  const text = (name: string) => {
+    const value = values.get(name)
+    return typeof value === 'string' ? value : undefined
   }
   return {
-    modelFolderMode: values.get('modelFolderMode'),
-    sharedResourcesDir: values.get('sharedResourcesDir'),
+    modelFolderMode: text('modelFolderMode'),
+    sharedResourcesDir: text('sharedResourcesDir'),
+    installDir: text('installDir'),
   }
 }
 
-function readRegistryStdout(): string | null {
+const comparablePath = (p: string) =>
+  path.win32
+    .normalize(p.trim())
+    .replace(/[\\/]+$/, '')
+    .toLowerCase()
+
+/**
+ * Whether the HKLM config belongs to the install that is running. HKLM outlives an
+ * all-users install that a later per-user install replaced, and a per-user
+ * installer cannot clear it, so a per-user copy must not follow it into the shared
+ * tree. Older installers did not record `installDir`; for those, an all-users copy
+ * is recognized by its install directory being read-only to the user.
+ */
+export function installConfigAppliesTo(
+  config: InstallConfig,
+  runningInstallDir: string,
+  installDirWritable: () => boolean,
+): boolean {
+  if (config.installDir) {
+    return comparablePath(config.installDir) === comparablePath(runningInstallDir)
+  }
+  return !installDirWritable()
+}
+
+/** Raw `reg query` output of the install key, or null when it is missing or unreadable. */
+export function readInstallRegistryStdout(): string | null {
   try {
     return execFileSync('reg.exe', ['query', INSTALL_CONFIG_KEY, '/reg:64'], {
       encoding: 'utf8',
@@ -161,10 +204,16 @@ function rejectShared(reason: string): null {
 
 function loadInstallConfig(probe?: InstallConfigProbe): InstallConfig | null {
   if (!probe && process.platform !== 'win32') return null
-  const stdout = probe ? probe.registryStdout : readRegistryStdout()
+  const stdout = probe ? probe.registryStdout : readInstallRegistryStdout()
   if (!stdout) return null
   const parsed = parseInstallRegistry(stdout)
-  if (parsed.modelFolderMode === 'per-user') return { modelFolderMode: 'per-user' }
+  const installDir = parsed.installDir ? normalizeLocalAbsolutePath(parsed.installDir) : undefined
+  if (installDir === null) {
+    console.error('[installConfig] ignoring machine install config: installDir is not local')
+    return null
+  }
+  const owner = installDir ? { installDir } : {}
+  if (parsed.modelFolderMode === 'per-user') return { modelFolderMode: 'per-user', ...owner }
   if (parsed.modelFolderMode !== 'shared') {
     if (parsed.modelFolderMode) {
       console.error(
@@ -188,7 +237,7 @@ function loadInstallConfig(probe?: InstallConfigProbe): InstallConfig | null {
   if (!isTrustedOwnerSid(sid)) {
     return rejectShared(`${dir} is not owned by an administrator`)
   }
-  return { modelFolderMode: 'shared', sharedResourcesDir: dir }
+  return { modelFolderMode: 'shared', sharedResourcesDir: dir, ...owner }
 }
 
 export function readInstallConfig(probe?: InstallConfigProbe): InstallConfig | null {

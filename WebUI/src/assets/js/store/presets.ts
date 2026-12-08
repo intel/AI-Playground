@@ -6,6 +6,7 @@ import { useBackendServices } from './backendServices'
 import { withDevPresets } from './devPresets'
 import { useProductMode } from './productMode'
 import { currentPresetName, renamePresetKeys } from '@/lib/presetRenames'
+import { contentPolicyOf } from '@/lib/sharedUsePolicy'
 import {
   applyVariant,
   getFirstVariantName,
@@ -116,6 +117,11 @@ export const usePresets = defineStore(
         !sttExternalEnabled() &&
         !backendServices.info.some((s) => s.serviceName === 'whisper-backend')
       )
+    }
+
+    function needsToolCallingButDisallowed(preset: ChatPreset): boolean {
+      if (!preset.agentPreset && !preset.requiresToolCalling) return false
+      return !useProductMode().toolCallingAllowed
     }
 
     // ========================================================================
@@ -270,6 +276,10 @@ export const usePresets = defineStore(
     // Preset Loading
     // ========================================================================
 
+    async function sharedUsePolicy() {
+      return contentPolicyOf(await window.electronAPI.getDemoModeSettings())
+    }
+
     async function loadPresetsFromFiles(): Promise<void> {
       try {
         const presetFiles = await window.electronAPI.reloadPresets()
@@ -297,7 +307,7 @@ export const usePresets = defineStore(
         }
 
         console.log('validatedPresets', validatedPresets)
-        presets.value = withDevPresets(validatedPresets)
+        presets.value = withDevPresets(validatedPresets, await sharedUsePolicy())
         console.log(`Loaded ${validatedPresets.length} presets from files`)
       } catch (error) {
         console.error('Failed to load presets from files:', error)
@@ -336,8 +346,12 @@ export const usePresets = defineStore(
           }
         }
 
-        // Merge user presets with built-in presets
-        presets.value = [...presets.value, ...validatedPresets]
+        // A preset saved again replaces the copy loaded before it.
+        const reloaded = new Set(validatedPresets.map((preset) => preset.name))
+        presets.value = [
+          ...presets.value.filter((preset) => !reloaded.has(preset.name)),
+          ...validatedPresets,
+        ]
         console.log(`Loaded ${validatedPresets.length} user presets`)
       } catch (error) {
         console.error('Failed to load user presets:', error)
@@ -394,7 +408,7 @@ export const usePresets = defineStore(
         })(),
       ])
       // Update the array only once to avoid multiple reactive triggers
-      presets.value = withDevPresets([...builtInPresets, ...userPresets])
+      presets.value = withDevPresets([...builtInPresets, ...userPresets], await sharedUsePolicy())
       return syncResponse
     }
 
@@ -423,6 +437,12 @@ export const usePresets = defineStore(
       }
     }
 
+    async function removeUserPreset(name: string): Promise<boolean> {
+      const removed = await window.electronAPI.deleteUserPreset(name).catch(() => false)
+      if (removed) presets.value = presets.value.filter((preset) => preset.name !== name)
+      return removed
+    }
+
     // ========================================================================
     // Category-based Preset Management
     // ========================================================================
@@ -440,6 +460,10 @@ export const usePresets = defineStore(
           }
 
           if (preset.type === 'chat' && sttPresetHidden(preset as ChatPreset)) {
+            return false
+          }
+
+          if (preset.type === 'chat' && needsToolCallingButDisallowed(preset as ChatPreset)) {
             return false
           }
 
@@ -584,6 +608,7 @@ export const usePresets = defineStore(
         const chatPreset = p as ChatPreset
         if (chatPreset.excludeFromChatPresetPicker) return false
         if (sttPresetHidden(chatPreset)) return false
+        if (needsToolCallingButDisallowed(chatPreset)) return false
         if (chatPreset.requiresNpuSupport && !hasNpuDevice) {
           return false
         }
@@ -664,6 +689,7 @@ export const usePresets = defineStore(
       reloadAfterProductModeChange,
       loadPresetsFromIntel,
       addPreset,
+      removeUserPreset,
       saveSettingsForPreset,
       getSettingsForPreset,
       resetSettingsForPreset,

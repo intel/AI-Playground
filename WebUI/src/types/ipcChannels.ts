@@ -6,7 +6,9 @@ import type {
   ArcadeCatalogEntry,
   GameLibraryEntry,
 } from './agentIpc'
+import type { AgentMediaFileAction, AgentMediaFileRef } from './agentMediaDetails'
 import type { AgentSessionBootstrap, AgentSessionRecordWire } from './agentSessionIpc'
+import type { AgentTask } from './agentTaskIpc'
 import type { AgentWorkspaceState } from './agentWorkspaceIpc'
 import type { ArtifactRunRequest, ArtifactRunResult } from './artifactIpc'
 import type {
@@ -20,8 +22,11 @@ import type { ComfyUICustomNodeRepoId } from './comfyuiIpc'
 import type { ComputeSnapshot, ProbeReport } from './computeMetrics'
 import type { LlamaCppVramInputs } from '../lib/vram/types'
 import type { ConversationBootstrap, ConversationSaveRequest } from './conversationIpc'
+import type { DemoConfigSaveResult, DemoConfigUpdate } from './demoModeIpc'
+import type { SharedUsePresetEntry } from '../lib/sharedUsePolicy'
 import type { HomeAgentInboundMessage } from './homeAgentIpc'
-import type { KernelEvent, KernelSnapshot } from './kernelEvents'
+import type { KernelEvent, KernelSnapshot, PauseReason } from './kernelEvents'
+import type { CloseAnswerPayload, CloseAskPayload, InFlightWorkItem } from './lifecycleIpc'
 import type { MediaItemsBootstrap } from './mediaItemIpc'
 import type { MediaRequestPayload, MediaResponsePayload } from './mediaRequests'
 import type {
@@ -33,6 +38,7 @@ import type {
 import type { RagDocumentSection } from './ragDocumentIpc'
 import type { BackendLaunchSettings, BackendVersionWire } from './preferencesIpc'
 import type { SpeechSynthesisRequest } from './speechIpc'
+import type { ChannelMessageOwner, NotificationConfig } from './notificationsIpc'
 import type {
   McpServerConfig,
   McpServerInfo,
@@ -64,7 +70,7 @@ export type SendRow<A extends readonly unknown[] = readonly unknown[]> = {
   kind: 'send'
   owner: IpcOwner
   args: A
-  /** `true` to place a namespaced channel's member at the top level (flat), like `lifecycle:busy`. */
+  /** `true` to place a namespaced channel's member at the top level (flat), like `lifecycle:reportWork`. */
   flat?: boolean
   member?: string
 }
@@ -244,11 +250,11 @@ export const CHANNELS = {
     args: [] as unknown as readonly [string, string, AgentModeTurnConfig],
     result: null as unknown as IpcMutationResult,
   },
-  /** Abort the running agent turn, if any. */
+  /** Abort one Agent Session's open turn; a turn id narrows it to that turn. */
   'agentMode:cancel': {
     kind: 'invoke',
     owner: 'main',
-    args: [] as const,
+    args: [] as unknown as readonly [string, string?],
     result: null as unknown as void,
   },
   /** Hard-reset the live Pi session and its workspace runtime. */
@@ -314,12 +320,47 @@ export const CHANNELS = {
     args: [] as unknown as readonly [unknown],
     result: null as unknown as IpcMutationResult,
   },
+  /** Every saved Task; an absent file reads as none, an unreadable one fails. */
+  'agentMode:readTasks': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as const,
+    result: null as unknown as IpcOkWith<{ tasks: AgentTask[] }>,
+  },
+  /** Insert a Task, or replace the one with its id. */
+  'agentMode:saveTask': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as unknown as readonly [AgentTask],
+    result: null as unknown as IpcMutationResult,
+  },
+  /** Delete one Task; the sessions it created stay. */
+  'agentMode:deleteTask': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as unknown as readonly [string],
+    result: null as unknown as IpcMutationResult,
+  },
   /** Copy an attached file into the workspace; the answer carries its relative path. */
   'agentMode:importAttachment': {
     kind: 'invoke',
     owner: 'main',
     args: [] as unknown as readonly [string, string, Uint8Array],
     result: null as unknown as { success: true; path: string } | IpcFail,
+  },
+  /** Open, reveal, drag or save a session's generated file: the workspace copy, else the app copy. */
+  'agentMode:mediaFileAction': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as unknown as readonly [AgentMediaFileRef, AgentMediaFileAction],
+    result: null as unknown as IpcMutationResult,
+  },
+  /** Open a workspace folder in the OS file manager. */
+  'agentMode:openWorkspaceFolder': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as unknown as readonly [string],
+    result: null as unknown as IpcMutationResult,
   },
   /** What the agent could be equipped with, for the Capabilities checkboxes. */
   'agentMode:listCapabilities': {
@@ -402,7 +443,7 @@ export const CHANNELS = {
   'artifact:run': {
     kind: 'invoke',
     owner: 'main',
-    args: [] as unknown as readonly [ArtifactRunRequest, { queue?: 'fail-fast' | 'queue' }?],
+    args: [] as unknown as readonly [ArtifactRunRequest, { queue?: 'turn' | 'queue' }?],
     result: null as unknown as ArtifactRunResult,
   },
   /** Cancel the active run, or one in-flight run by id. */
@@ -428,11 +469,11 @@ export const CHANNELS = {
 
   // ── Permissions (step 13): policy in main, dialogs in the renderer ──
 
-  /** Desktop download modal / Home Agent in-channel consent for model downloads. */
+  /** Model-download consent; a Chat turn names its conversation, which shows the download card. */
   'permissions:requestDownload': {
     kind: 'invoke',
     owner: 'main',
-    args: [] as unknown as readonly [unknown[]],
+    args: [] as unknown as readonly [unknown[], { conversationKey?: string }?],
     result: null as unknown as
       { success: true } | { success: false; error: string; cancelled?: boolean },
   },
@@ -464,6 +505,13 @@ export const CHANNELS = {
     args: [] as unknown as readonly [string],
     result: null as unknown as IpcMutationResult,
   },
+  /** Put a revoked grant back exactly as it was (Settings → Permissions undo). */
+  'permissions:restore': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as unknown as readonly [PermissionGrant],
+    result: null as unknown as { success: true; grant: PermissionGrant } | IpcFail,
+  },
   /** One-shot upload of the legacy persisted grants. */
   'permissions:migrate': {
     kind: 'invoke',
@@ -478,11 +526,33 @@ export const CHANNELS = {
     args: [] as unknown as readonly [PermissionsPromptResponse],
     result: null as unknown as void,
   },
+  /**
+   * A confirmation card for a conversation opened (`true`, with what it asks) or settled
+   * (`false`); a pausable Turn Queue member of that conversation gives up its place meanwhile.
+   */
+  'permissions:awaitingUser': {
+    kind: 'send',
+    owner: 'main',
+    args: [] as unknown as readonly [string, boolean, PauseReason?],
+  },
   /** Main asks the window to show a consent dialog (download modal, VRAM warning). */
   'permissions:prompt': {
     kind: 'push',
     owner: 'main',
     payload: null as unknown as PermissionsPromptPayload,
+  },
+  /** The agent session that sent a channel message (kind, platform message ref); null for none. */
+  'notifications:lookupMessage': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as unknown as readonly [ChannelKind, string],
+    result: null as unknown as ChannelMessageOwner | null,
+  },
+  /** The Home Agent state main's Notifier delivers through; pushed on every change. */
+  'notifications:setConfig': {
+    kind: 'send',
+    owner: 'main',
+    args: [] as unknown as readonly [NotificationConfig],
   },
 
   // ── Flat members (no `prefix:` — these sit at the top level of electronAPI) ──
@@ -616,12 +686,15 @@ export const CHANNELS = {
     args: [] as const,
     result: null as unknown as LocaleSettings,
   },
-  /** Merge updates into the machine-level settings.json and persist it. */
+  /**
+   * Merge updates into the machine-level settings.json and persist it. Refuses the three Demo Mode
+   * keys, which only the `demoMode:*` rows change.
+   */
   updateLocalSettings: {
     kind: 'invoke',
     owner: 'main',
     args: [] as unknown as readonly [Partial<LocalSettings>],
-    result: null as unknown as IpcOk,
+    result: null as unknown as IpcMutationResult,
   },
   /** The whole machine-level settings object. */
   getLocalSettings: {
@@ -751,6 +824,13 @@ export const CHANNELS = {
     args: [] as unknown as readonly [string],
     result: null as unknown as boolean,
   },
+  /** Delete the user preset file named after `name`; true when none is left. */
+  deleteUserPreset: {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as unknown as readonly [string],
+    result: null as unknown as boolean,
+  },
   /** The resolved model catalog — remote models.json when reachable, local fallback. */
   loadModels: {
     kind: 'invoke',
@@ -840,6 +920,13 @@ export const CHANNELS = {
     kind: 'invoke',
     owner: 'main',
     args: [] as unknown as readonly [WarmupRequest],
+    result: null as unknown as IpcOk,
+  },
+  /** Stop the KM warmup in flight; the document being prefilled is dropped mid-prefill. */
+  cancelKmWarmup: {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as const,
     result: null as unknown as IpcOk,
   },
   /** The embedding sub-server URL for a backend, or the service's base URL. */
@@ -1114,12 +1201,6 @@ export const CHANNELS = {
     owner: 'main',
     args: [] as const,
   },
-  /** Quit the app outright (reaches the gated teardown in `before-quit`). */
-  exitApp: {
-    kind: 'send',
-    owner: 'main',
-    args: [] as const,
-  },
   /** Save a generated image to a file the user picks in a save dialog. */
   saveImage: {
     kind: 'send',
@@ -1156,13 +1237,51 @@ export const CHANNELS = {
     owner: 'main',
     args: [] as unknown as readonly [string, string],
   },
-  /** The renderer's busy flag for the close policy; fire-and-forget. */
-  'lifecycle:busy': {
+  /** The In-flight Work only the window knows (Prompt Runs, Task Runs); replaces the last report. */
+  'lifecycle:reportWork': {
     kind: 'send',
     owner: 'main',
-    args: [] as unknown as readonly [boolean],
+    args: [] as unknown as readonly [InFlightWorkItem[]],
     flat: true as const,
-    member: 'setLifecycleBusy' as const,
+    member: 'reportInFlightWork' as const,
+  },
+  /** The in-app close button: main's close coordinator decides whether to quit or ask. */
+  'lifecycle:requestClose': {
+    kind: 'send',
+    owner: 'main',
+    args: [] as const,
+    flat: true as const,
+    member: 'requestAppClose' as const,
+  },
+  /** Main asks the window whether to quit while In-flight Work runs. */
+  'lifecycle:askClose': {
+    kind: 'push',
+    owner: 'main',
+    payload: null as unknown as CloseAskPayload,
+  },
+  /** The open close question's refreshed In-flight Work; it stays open even when empty. */
+  'lifecycle:closeQuestionChanged': {
+    kind: 'push',
+    owner: 'main',
+    payload: null as unknown as CloseAskPayload,
+  },
+  /** `true` while the close question is open: no Schedule starts a Task Run. */
+  'lifecycle:holdSchedules': {
+    kind: 'push',
+    owner: 'main',
+    payload: null as unknown as boolean,
+  },
+  /** The window's close bridge is listening; a reloaded window gets the open close question again. */
+  'lifecycle:bridgeReady': {
+    kind: 'send',
+    owner: 'main',
+    args: [] as const,
+  },
+  /** The user's answer to `lifecycle:askClose`, keyed by requestId. */
+  'lifecycle:answerClose': {
+    kind: 'send',
+    owner: 'main',
+    args: [] as unknown as readonly [CloseAnswerPayload],
   },
   /** The primary display's new work-area size, right after it changed. */
   'display-metrics-changed': {
@@ -1315,6 +1434,41 @@ export const CHANNELS = {
     owner: 'main',
     args: [] as const,
     result: null as unknown as boolean,
+  },
+  /** Leave Demo Mode; the renderer reloads after success. */
+  'demoMode:leave': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as const,
+    result: null as unknown as IpcMutationResult,
+  },
+  /** Enter Demo Mode; the renderer reloads after success. */
+  'demoMode:enter': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as const,
+    result: null as unknown as IpcMutationResult,
+  },
+  /** Save the Setup Wizard's Demo Mode settings; refused while Demo Mode is active. */
+  'demoMode:save': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as unknown as readonly [DemoConfigUpdate],
+    result: null as unknown as DemoConfigSaveResult,
+  },
+  /** Every installed preset, unfiltered by the Shared Use policy, for the setup page's list. */
+  'demoMode:listPresets': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as const,
+    result: null as unknown as SharedUsePresetEntry[],
+  },
+  /** Restart the app so a newly enabled Demo Mode starts as on any Demo Mode launch. */
+  'demoMode:restart': {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as const,
+    result: null as unknown as void,
   },
   /** Opt into obfuscated-on-disk secrets where no OS keyring is available. */
   'safeStorage:enablePlainTextEncryption': {
@@ -1712,6 +1866,7 @@ export const CHANNELS = {
         | 'keyboard'
         | 'editMessage'
         | 'history'
+        | 'post'
       ),
       Record<string, unknown>,
     ],
@@ -1785,7 +1940,7 @@ type ChannelLeaf<S extends string> = S extends `${string}:${infer Leaf}` ? Chann
 // the channel's own namespace segments plus its member name; a row overrides
 // the placement with a dotted `member` ('homeAgent.channel.send' — the whole
 // path) or `flat: true` (a namespaced channel whose member sits at the top
-// level, like `lifecycle:busy`).
+// level, like `lifecycle:reportWork`).
 
 /** Split a dotted member path into its segments. */
 type SplitDots<S extends string> = S extends `${infer Head}.${infer Rest}`

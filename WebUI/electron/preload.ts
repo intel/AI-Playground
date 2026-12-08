@@ -7,16 +7,22 @@ import type { ChannelKind } from '@/assets/js/store/channels/types'
 import type { EmbedInquiry, IndexedDocument } from '@/types/rag'
 import type { PhisonKmIngestConfig, WarmupRequest } from '@/types/phisonKmRag'
 import type { AgentModeTurnConfig, AgentToolExecuteRequest, AgentToolSpec } from '@/types/agentIpc'
+import type { AgentMediaFileAction, AgentMediaFileRef } from '@/types/agentMediaDetails'
 import type { AgentSessionRecordWire } from '@/types/agentSessionIpc'
+import type { AgentTask } from '@/types/agentTaskIpc'
 import type { ArtifactRunRequest } from '@/types/artifactIpc'
 import type { ChatSummarizeRequest, ChatTurnRequest } from '@/types/chatIpc'
 import type { ChatAnswerPayload, ChatAskPayload } from '@/types/chatRequests'
 import type { ComfyUICustomNodeRepoId } from '@/types/comfyuiIpc'
 import type { ComputeSnapshot } from '@/types/computeMetrics'
 import type { ConversationSaveRequest } from '@/types/conversationIpc'
+import type { DemoConfigUpdate } from '@/types/demoModeIpc'
 import type { McpServerConfig } from '@/types/mcpIpc'
+import type { PauseReason } from '@/types/kernelEvents'
+import type { CloseAnswerPayload, CloseAskPayload, InFlightWorkItem } from '@/types/lifecycleIpc'
 import type { MediaRequestPayload, MediaResponsePayload } from '@/types/mediaRequests'
 import type { SpeechSynthesisRequest } from '@/types/speechIpc'
+import type { NotificationConfig } from '@/types/notificationsIpc'
 import type {
   PermissionGrant,
   PermissionGrantOrigin,
@@ -98,6 +104,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getUserPresetsPath: () => invoke('getUserPresetsPath'),
   loadUserPresets: () => invoke('loadUserPresets'),
   saveUserPreset: (presetContent: string) => invoke('saveUserPreset', presetContent),
+  deleteUserPreset: (name: string) => invoke('deleteUserPreset', name),
   resolveBackendVersion: (serviceName: BackendServiceName) =>
     invoke('resolveBackendVersion', serviceName),
   getInstalledBackendVersion: (serviceName: BackendServiceName) =>
@@ -115,7 +122,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   showSaveDialog: (options: SaveDialogOptions) => invoke('showSaveDialog', options),
   showMessageBox: (options: MessageBoxOptions) => invoke('showMessageBox', options),
   miniWindow: () => send('miniWindow'),
-  exitApp: () => send('exitApp'),
   getInitialPage: () => invoke('getInitialPage'),
   getDemoModeSettings: () => invoke('getDemoModeSettings'),
   showOpenDialog: (options: OpenDialogOptions) => invoke('showOpenDialog', options),
@@ -136,6 +142,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     invoke('addDocumentToRAGList', doc, phisonKmConfig),
   embedInputUsingRag: (embedInquiry: EmbedInquiry) => invoke('embedInputUsingRag', embedInquiry),
   warmupKVCacheForDocument: (request: WarmupRequest) => invoke('warmupKVCacheForDocument', request),
+  cancelKmWarmup: () => invoke('cancelKmWarmup'),
   getEmbeddingServerUrl: (serviceName: string) => invoke('getEmbeddingServerUrl', serviceName),
   ensureEmbeddingServerReady: (serviceName: string, embeddingModelName: string) =>
     invoke('ensureEmbeddingServerReady', serviceName, embeddingModelName),
@@ -162,6 +169,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   showModelInFolder: (modelPath: string) => invoke('showModelInFolder', modelPath),
   deleteModelPath: (modelPath: string) => invoke('deleteModelPath', modelPath),
   getPlatform: () => invoke('getPlatform'),
+  demoMode: {
+    leave: () => invoke('demoMode:leave'),
+    enter: () => invoke('demoMode:enter'),
+    save: (update: DemoConfigUpdate) => invoke('demoMode:save', update),
+    restart: () => invoke('demoMode:restart'),
+    listPresets: () => invoke('demoMode:listPresets'),
+  },
   safeStorage: {
     isEncryptionAvailable: () => invoke('safeStorage:isEncryptionAvailable'),
     enablePlainTextEncryption: () => invoke('safeStorage:enablePlainTextEncryption'),
@@ -187,7 +201,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onKernelEvent: (callback: (event: import('../src/types/kernelEvents').KernelEvent) => void) =>
     listen('kernel:event', callback),
   getKernelSnapshot: () => invoke('kernel:getSnapshot'),
-  setLifecycleBusy: (busy: boolean) => send('lifecycle:busy', busy),
+  reportInFlightWork: (work: InFlightWorkItem[]) => send('lifecycle:reportWork', work),
+  requestAppClose: () => send('lifecycle:requestClose'),
+  lifecycle: {
+    onAskClose: (callback: (payload: CloseAskPayload) => void) =>
+      onPush('lifecycle:askClose', callback),
+    onCloseQuestionChanged: (callback: (payload: CloseAskPayload) => void) =>
+      onPush('lifecycle:closeQuestionChanged', callback),
+    onHoldSchedules: (callback: (held: boolean) => void) =>
+      onPush('lifecycle:holdSchedules', callback),
+    answerClose: (payload: CloseAnswerPayload) => send('lifecycle:answerClose', payload),
+    bridgeReady: () => send('lifecycle:bridgeReady'),
+  },
   onShowToast: (callback: (data: { type: string; message: string }) => void) =>
     onRaw('show-toast', callback),
   ensureBackendReadiness: (
@@ -214,7 +239,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     args: NonNullable<import('../src/types/chatIpc').ChatModelConfig['readiness']>,
   ) => invoke('rememberChatBackendLoad', args),
   artifact: {
-    run: (request: ArtifactRunRequest, options?: { queue?: 'fail-fast' | 'queue' }) =>
+    run: (request: ArtifactRunRequest, options?: { queue?: 'turn' | 'queue' }) =>
       invoke('artifact:run', cloneForIpc(request), options),
     cancel: (runId?: string) => invoke('artifact:cancel', runId),
     respond: (payload: MediaResponsePayload) => invoke('artifact:respond', payload),
@@ -222,18 +247,26 @@ contextBridge.exposeInMainWorld('electronAPI', {
       onPush('artifact:request', callback),
   },
   permissions: {
-    requestDownload: (models: unknown[]) =>
-      invoke('permissions:requestDownload', cloneForIpc(models)),
+    requestDownload: (models: unknown[], options?: { conversationKey?: string }) =>
+      invoke('permissions:requestDownload', cloneForIpc(models), options),
     requestVramWarning: (req: { presetName: string; message: string }) =>
       invoke('permissions:requestVramWarning', req),
     list: () => invoke('permissions:list'),
     grant: (key: string, origin: PermissionGrantOrigin) => invoke('permissions:grant', key, origin),
     revoke: (key: string) => invoke('permissions:revoke', key),
+    restore: (previous: PermissionGrant) => invoke('permissions:restore', cloneForIpc(previous)),
     migrate: (incoming: Record<string, PermissionGrant>) =>
       invoke('permissions:migrate', cloneForIpc(incoming)),
     respond: (payload: PermissionsPromptResponse) => invoke('permissions:respond', payload),
+    awaitingUser: (conversationKey: string, waiting: boolean, reason?: PauseReason) =>
+      send('permissions:awaitingUser', conversationKey, waiting, reason),
     onPrompt: (callback: (payload: PermissionsPromptPayload) => void) =>
       onPush('permissions:prompt', callback),
+  },
+  notifications: {
+    setConfig: (config: NotificationConfig) => send('notifications:setConfig', config),
+    lookupMessage: (kind: ChannelKind, ref: string) =>
+      invoke('notifications:lookupMessage', kind, ref),
   },
   chat: {
     submitTurn: (request: ChatTurnRequest) => invoke('chat:submitTurn', cloneForIpc(request)),
@@ -326,7 +359,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   agentMode: {
     startTurn: (turnId: string, prompt: string, config: AgentModeTurnConfig) =>
       invoke('agentMode:startTurn', turnId, prompt, cloneForIpc(config)),
-    cancel: () => invoke('agentMode:cancel'),
+    cancel: (sessionId: string, turnId?: string) => invoke('agentMode:cancel', sessionId, turnId),
     resetSession: () => invoke('agentMode:resetSession'),
     deleteSession: (sessionId: string) => invoke('agentMode:deleteSession', sessionId),
     bootstrapSessions: () => invoke('agentMode:bootstrapSessions'),
@@ -339,6 +372,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       invoke('agentMode:migrateWorkspaceState', cloneForIpc(payload)),
     writeWorkspaceState: (value: unknown) =>
       invoke('agentMode:writeWorkspaceState', cloneForIpc(value)),
+    readTasks: () => invoke('agentMode:readTasks'),
+    saveTask: (task: AgentTask) => invoke('agentMode:saveTask', cloneForIpc(task)),
+    deleteTask: (id: string) => invoke('agentMode:deleteTask', id),
     importAttachment: (workspaceDir: string, name: string, bytes: Uint8Array) =>
       invoke('agentMode:importAttachment', workspaceDir, name, bytes),
     listCapabilities: (options: {
@@ -347,6 +383,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       mcpServerIds?: string[]
       embeddingModel?: string
     }) => invoke('agentMode:listCapabilities', options),
+    mediaFileAction: (ref: AgentMediaFileRef, action: AgentMediaFileAction) =>
+      invoke('agentMode:mediaFileAction', cloneForIpc(ref), action),
+    openWorkspaceFolder: (dir: string) => invoke('agentMode:openWorkspaceFolder', dir),
     onExecuteTool: (callback: (data: AgentToolExecuteRequest) => void) =>
       onPush('agentMode:executeTool', callback),
     submitToolResult: (requestId: string, result: unknown, error?: string) =>
@@ -436,7 +475,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
           | 'typing'
           | 'keyboard'
           | 'editMessage'
-          | 'history',
+          | 'history'
+          | 'post',
         payload: Record<string, unknown>,
       ) => invoke('channel:send', kind, action, payload),
     },
