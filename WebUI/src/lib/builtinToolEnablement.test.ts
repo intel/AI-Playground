@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  allToolsOff,
+  BUILTIN_TOOL_ENABLEMENT_KEYS,
   isToolEnabled,
   readLegacyToolEnablement,
   seedToolEnablementPerPreset,
@@ -49,6 +51,29 @@ describe('toolEnablementForPreset', () => {
   it('ignores stored junk', () => {
     expect(toolEnablementForPreset('nonsense', null)).toEqual({})
     expect(toolEnablementForPreset({ comfyUI: 'yes' }, null)).toEqual({})
+  })
+
+  it('starts from the fallback only when the preset saved nothing', () => {
+    const fallback = { comfyUI: false }
+    expect(toolEnablementForPreset(undefined, null, fallback)).toEqual({ comfyUI: false })
+    expect(toolEnablementForPreset(undefined, null, fallback)).not.toBe(fallback)
+    expect(toolEnablementForPreset({ comfyUI: true }, null, fallback)).toEqual({ comfyUI: true })
+    expect(toolEnablementForPreset({}, null, fallback)).toEqual({})
+    expect(toolEnablementForPreset(undefined, { browseWeb: false }, fallback)).toEqual({
+      browseWeb: false,
+    })
+  })
+})
+
+describe('allToolsOff', () => {
+  it('turns every built-in tool off, including the ones that default on', () => {
+    const off = allToolsOff()
+    for (const key of BUILTIN_TOOL_ENABLEMENT_KEYS) expect(isToolEnabled(off, key)).toBe(false)
+    expect(Object.keys(off).sort()).toEqual([...BUILTIN_TOOL_ENABLEMENT_KEYS].sort())
+  })
+
+  it('hands out a fresh map each time', () => {
+    expect(allToolsOff()).not.toBe(allToolsOff())
   })
 })
 

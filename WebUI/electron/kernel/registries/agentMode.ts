@@ -52,7 +52,7 @@ export type AgentModeDeps = {
   deleteAgentTask: typeof deleteAgentTask
   forgetSessionMessages: typeof forgetSessionMessages
   appLogger: typeof appLoggerInstance
-  /** An agent turn is tool calling throughout, so Essentials and Demo Mode refuse it. */
+  /** An agent turn is tool calling throughout, so Shared Use without tool calling refuses it. */
   toolCallingAllowed: () => boolean
 }
 

@@ -59,6 +59,7 @@ import {
   skipGpuAdmissionFromKeepModelsLoaded,
 } from '@/lib/chatBackendSelection'
 import {
+  allToolsOff,
   isToolEnabled,
   readLegacyToolEnablement,
   seedToolEnablementPerPreset,
@@ -68,6 +69,7 @@ import {
 import { isWorkflowEnabled, resolveDefaultWorkflow } from '@/lib/mediaToolSettings'
 import { createPhisonKmRag, PHISON_KM_CONTEXT_FLOOR } from '@/assets/js/phisonKmRag'
 import { useModelPreferences } from './modelPreferences'
+import { useProductMode } from './productMode'
 import { pathKeyForCatalogModel } from '../models/library'
 import { withPreferenceFlags } from '../models/favorites'
 import {
@@ -165,6 +167,9 @@ export const useTextInference = defineStore(
     const conversations = useConversations()
     const activities = useActivities()
     const modelPreferences = useModelPreferences()
+    const productMode = useProductMode()
+    // Essentials keeps tool calling available but leaves it to the user to opt in.
+    const toolsOffByDefault = computed(() => productMode.productMode === 'essentials')
     const activePreset = computed(() => {
       if (!presetsStore.activePresetName) return null
       const preset = presetsStore.presets.find((p) => p.name === presetsStore.activePresetName)
@@ -1518,7 +1523,7 @@ export const useTextInference = defineStore(
     )
 
     function getDefaultToolsEnabled(preset: ChatPreset): boolean {
-      if (!modelSupportsToolCalling.value) return false
+      if (toolsOffByDefault.value || !modelSupportsToolCalling.value) return false
       return preset.toolsEnabledByDefault ?? preset.requiresToolCalling === true
     }
 
@@ -1699,6 +1704,7 @@ export const useTextInference = defineStore(
       builtinToolEnablement.value = toolEnablementForPreset(
         savedSettings.builtinToolEnablement,
         legacyToolEnablement.value,
+        toolsOffByDefault.value ? allToolsOff() : {},
       )
 
       speakReplies.value =
@@ -1970,6 +1976,16 @@ export const useTextInference = defineStore(
     }
     let sessionSettingsBinding: SessionSettingsBinding | null = null
 
+    function withoutToolChoices(bag: SettingsBag): SettingsBag {
+      const {
+        aipgToolsEnabled: _aipg,
+        mcpToolsEnabled: _mcp,
+        builtinToolEnablement: _builtin,
+        ...rest
+      } = bag
+      return rest
+    }
+
     /** The live bag plus the cloud provider, which only a session stores. */
     function sessionSettingsBag(): SettingsBag {
       return { ...currentSettingsBag(), cloudProviderId: cloudMode.selectedProviderId }
@@ -2090,7 +2106,9 @@ export const useTextInference = defineStore(
           }
           return
         }
-        settingsPerPreset.value[settingsKey] = { ...settingsPerPreset.value[settingsKey], ...bag }
+        // Before a product mode is chosen the tool values are only a guess at its defaults.
+        const saved = productMode.productMode === null ? withoutToolChoices(bag) : bag
+        settingsPerPreset.value[settingsKey] = { ...settingsPerPreset.value[settingsKey], ...saved }
       },
       { deep: true },
     )

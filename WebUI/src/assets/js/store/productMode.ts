@@ -15,7 +15,6 @@ export const useProductMode = defineStore('productMode', () => {
     return allowsToolCalling({
       isDemoModeEnabled: sharedUse !== null,
       demoModeToolCallingDisabled: sharedUse?.demoModeToolCallingDisabled,
-      productMode: productMode.value,
     })
   })
 

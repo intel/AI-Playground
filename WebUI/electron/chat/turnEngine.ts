@@ -109,7 +109,7 @@ export type ChatEngineDeps = {
   noteTraceContext?: (context: Record<string, unknown> | null) => void
   /** Tests inject retrieval; production uses `retrieveRagForTurn`. */
   prepareRag?: typeof retrieveRagForTurn
-  /** False drops every tool a turn ships (Essentials, Demo Mode); absent allows them. */
+  /** False drops every tool a turn ships (Shared Use without tool calling); absent allows them. */
   toolCallingAllowed?: () => boolean
 }
 
