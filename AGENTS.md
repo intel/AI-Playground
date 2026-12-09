@@ -35,8 +35,8 @@ All commands run from the **`WebUI/`** directory.
 # Install dependencies
 npm install
 
-# Build native addons (better-sqlite3) for Electron's ABI — runs from predev too.
-# Without it the persistent-memory capability reports itself unavailable.
+# Fetch native addons for Electron's ABI — runs from predev too. better-sqlite3 (the
+# persistent-memory capability) ships a Node-API prebuild, so it needs nothing here.
 npm run ensure-native-modules
 
 # Start dev server + Electron

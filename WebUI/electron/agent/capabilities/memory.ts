@@ -34,12 +34,15 @@ const EXTENSION_ENTRY = `${PACKAGE_NAME}/src/index.ts`
 const MEMORY_DIR_NAME = PACKAGE_NAME
 /**
  * The extension stores everything in SQLite through this native addon, so
- * without a binary built for Electron's ABI every memory tool fails on its first
- * call. `build/scripts/ensure-native-modules.mjs` fetches it (dev) and
- * electron-builder's `npmRebuild` does (packaged).
+ * without a binary Electron can load every memory tool fails on its first call.
+ * The package ships Node-API prebuilds; a compiled `build/Release` copy wins over
+ * them, the same order its own loader uses.
  */
 const NATIVE_MODULE = 'better-sqlite3'
-const NATIVE_BINARY = path.join('build', 'Release', 'better_sqlite3.node')
+const NATIVE_BINARIES = [
+  path.join('build', 'Release', 'better_sqlite3.node'),
+  path.join('prebuilds', `${process.platform}-${process.arch}.node`),
+]
 
 /**
  * Config the extension reads on load. Deliberately explicit: `memoryDir` so the
@@ -99,18 +102,19 @@ function extensionEntryPath(): string | undefined {
  * failure mode otherwise is every memory tool call erroring mid-turn.
  */
 function nativeBinaryPath(): string | undefined {
-  const candidates: string[] = []
+  const moduleDirs: string[] = []
   try {
     const manifest = createRequire(import.meta.url).resolve(`${NATIVE_MODULE}/package.json`)
-    candidates.push(path.join(path.dirname(manifest), NATIVE_BINARY))
+    moduleDirs.push(path.dirname(manifest))
   } catch {
     // Not resolvable from here — the app-path candidate below still applies.
   }
   try {
-    candidates.push(path.join(app.getAppPath(), 'node_modules', NATIVE_MODULE, NATIVE_BINARY))
+    moduleDirs.push(path.join(app.getAppPath(), 'node_modules', NATIVE_MODULE))
   } catch {
     // No Electron app object in a plain Node context (tests).
   }
+  const candidates = moduleDirs.flatMap((dir) => NATIVE_BINARIES.map((bin) => path.join(dir, bin)))
   for (const candidate of candidates) {
     const unpacked = candidate.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
     if (unpacked !== candidate && fs.existsSync(unpacked)) return unpacked
