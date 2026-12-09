@@ -143,9 +143,7 @@
     "app-builder-lib": {
       "tar": "^8.1.5"
     },
-    "node-gyp": {
-      "tar": "^7.5.24"
-    },
+    "node-gyp": "https://codeload.github.com/nodejs/node-gyp/tar.gz/fe7b3382766946215fc2603fe5206496b85bb6df",
     "temp": {
       "rimraf": "^6.1.4"
     }
