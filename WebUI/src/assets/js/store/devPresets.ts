@@ -9,19 +9,19 @@
  */
 import type { Preset } from './presets'
 import { useDeveloperSettings } from './developerSettings'
-import { debugSettingsVisible } from './debugSettings'
+import { developerMode } from './debugSettings'
 import { devPresets } from '@/lib/devPresetWorkflows'
+import { applySharedUsePolicy, type SharedUseContentPolicy } from '@/lib/sharedUsePolicy'
 
 export { buildDummyGlb, devPresets, DEV_PRESET_NAMES } from '@/lib/devPresetWorkflows'
 
-function devPresetsEnabled(): boolean {
-  return window.envVars?.debugToolsEnabled === true || debugSettingsVisible()
-}
-
 /** Appends the dev-only dummy presets to a freshly loaded preset list. */
-export function withDevPresets(presets: Preset[]): Preset[] {
-  if (!devPresetsEnabled()) return presets
-  return [...presets, ...devPresets]
+export function withDevPresets(
+  presets: Preset[],
+  policy: SharedUseContentPolicy | null = null,
+): Preset[] {
+  if (!developerMode()) return presets
+  return [...presets, ...applySharedUsePolicy(devPresets, policy)]
 }
 
 /**
@@ -30,5 +30,5 @@ export function withDevPresets(presets: Preset[]): Preset[] {
  * makes a verification run take minutes as soon as it reaches for a real one.
  */
 export function dummyWorkflowsOnly(): boolean {
-  return devPresetsEnabled() && useDeveloperSettings().forceDummyMediaWorkflows
+  return developerMode() && useDeveloperSettings().forceDummyMediaWorkflows
 }

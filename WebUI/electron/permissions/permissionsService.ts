@@ -9,9 +9,12 @@ import {
   hasPermissionGrant,
   listPermissionGrants,
   migratePermissionGrants,
+  restorePermissionGrant,
   revokePermissionGrant,
 } from '../persist/grantsStore'
 import { requestPermissionsPrompt } from './promptAdapter'
+import { awaitUser, pauseForUser, userWaitOwner } from '../kernel/userWait'
+import { downloadPauseReason } from './pauseReason'
 
 /**
  * Permissions policy in main (architecture-target §4.7, step 13). Named verbs
@@ -26,18 +29,44 @@ import { requestPermissionsPrompt } from './promptAdapter'
 
 export type RequestDownloadOptions = {
   onProgress?: () => void
+  /**
+   * The turn the download is for; it pauses while the user is asked. `null` says
+   * it is for no turn at all (a panel run), so it is never attributed to one.
+   */
+  conversationKey?: string | null
+  /** The turn ended: drop the question, or stop waiting on its Model Download. */
+  signal?: AbortSignal
 }
 
+/**
+ * A prompt names the turn it holds up so that turn gives up its Turn Queue place
+ * while the user decides, and so the window can keep it out of sight until that
+ * turn's session is open. The pause ends with the answer: a turn then waiting on
+ * its Model Download is not waiting on the user (docs/adr/0005), though its place
+ * stays given up until it reclaims it for its next model call.
+ */
 export async function requestDownloadConsent(
   models: unknown[],
   options: RequestDownloadOptions = {},
 ): Promise<void> {
-  const remote = await isRemoteTurnActive()
+  const owner =
+    options.conversationKey === null ? undefined : (options.conversationKey ?? userWaitOwner())
+  const remote = await isRemoteTurnActive(owner)
   const skipConfirmation = remote && (await hasPermissionGrant(REMOTE_DOWNLOAD_GRANT))
-  await requestPermissionsPrompt<void>(
-    { kind: 'download', models, skipConfirmation },
-    { onProgress: options.onProgress },
-  )
+  const answered = skipConfirmation ? () => {} : pauseForUser(owner, downloadPauseReason(models))
+  try {
+    await requestPermissionsPrompt<void>(
+      { kind: 'download', models, skipConfirmation },
+      {
+        onProgress: options.onProgress,
+        onAnswered: answered,
+        conversationKey: owner,
+        signal: options.signal,
+      },
+    )
+  } finally {
+    answered()
+  }
 }
 
 export async function requestVramWarningConsent(req: {
@@ -46,20 +75,28 @@ export async function requestVramWarningConsent(req: {
 }): Promise<boolean> {
   const key = vramWarningGrantKey(req.presetName)
   if (await hasPermissionGrant(key)) return true
-  const answer = await requestPermissionsPrompt<{ confirmed: boolean; remember: boolean }>({
-    kind: 'vram-warning',
-    presetName: req.presetName,
-    message: req.message,
-  })
+  const owner = userWaitOwner()
+  const answer = await awaitUser(
+    owner,
+    () =>
+      requestPermissionsPrompt<{ confirmed: boolean; remember: boolean }>(
+        { kind: 'vram-warning', presetName: req.presetName, message: req.message },
+        { conversationKey: owner },
+      ),
+    { kind: 'vram-warning', summary: req.presetName },
+  )
   if (answer.confirmed && answer.remember) {
     await grantPermission(key, 'remember')
   }
   return answer.confirmed === true
 }
 
-async function isRemoteTurnActive(): Promise<boolean> {
+/** Whether a Home Agent remote turn would take this prompt; never one for an Agent Mode turn. */
+async function isRemoteTurnActive(conversationKey: string | undefined): Promise<boolean> {
   try {
-    return (await requestPermissionsPrompt<boolean>({ kind: 'is-remote' })) === true
+    return (
+      (await requestPermissionsPrompt<boolean>({ kind: 'is-remote' }, { conversationKey })) === true
+    )
   } catch {
     return false
   }
@@ -75,6 +112,10 @@ export async function grant(key: string, origin: PermissionGrantOrigin): Promise
 
 export async function revoke(key: string): Promise<void> {
   return revokePermissionGrant(key)
+}
+
+export async function restore(previous: PermissionGrant): Promise<PermissionGrant> {
+  return restorePermissionGrant(previous)
 }
 
 export async function migrateGrants(incoming: Record<string, PermissionGrant>): Promise<number> {

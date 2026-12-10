@@ -8,7 +8,6 @@ import {
   BrowserWindow,
   dialog,
   IpcMainInvokeEvent,
-  nativeImage,
   net,
   screen,
   shell,
@@ -18,6 +17,7 @@ import z from 'zod'
 import { LocalSettingsSchema } from '../localSettings'
 import { ipcErrorText, ipcFail, typedSend } from '../typedIpc'
 import { hintFromError } from '../../adapters/backends/applicationControl.ts'
+import { revealFileInFolder, startFileDrag } from '../../adapters/osFileActions.ts'
 import type {
   CoreInvokeName,
   CoreSendName,
@@ -25,6 +25,7 @@ import type {
   SendHandlerMap,
 } from '../ipcRegistries'
 import type { PathsManager } from '../pathsManager'
+import type { DemoModeConfig } from '../demoModeConfig'
 import type { LocalSettings, ProductMode, resolveProductMode } from '../localSettings'
 import type { appLoggerInstance } from '../../observability/logger'
 import type {
@@ -56,6 +57,7 @@ import {
   latestComputeSnapshot,
 } from '../../adapters/hardware/computeMetrics'
 import { readLlamaCppVramInputs } from '../../adapters/vram/llamaCppVramInputs'
+import { cancelKmDocumentWarmup, warmupKmDocument } from '../../chat/phisonKmWarmup'
 import { readRemoteLlamaCppVramInputs } from '../../adapters/vram/remoteGgufMeta'
 import type { setVerboseLogging } from '../../agent/piAgentLog.ts'
 import type {
@@ -70,6 +72,7 @@ import type {
   loadPresetFiles,
   readPresetsFromDir,
 } from '../../artifact/catalog'
+import { presetFilesForWindow } from '../../artifact/sharedUsePolicy'
 import type { filterPartnerPresets, updateIntelPresets } from '../../adapters/updateIntelPresets'
 import type {
   getGitHubRepoUrl,
@@ -79,7 +82,12 @@ import type {
 import type { ModelPaths } from '@/assets/js/store/models'
 import type { BackendServiceName } from '@/assets/js/store/backendServices'
 import type { EmbedInquiry, IndexedDocument } from '@/types/rag'
-import type { PhisonKmIngestConfig, WarmupRequest } from '@/types/phisonKmRag'
+import type {
+  PhisonKmIngestConfig,
+  WarmupRequest,
+  WarmupWorkerRequest,
+  WarmupWorkerResult,
+} from '@/types/phisonKmRag'
 import {
   embeddingServerUrl,
   hostsEmbeddingServer,
@@ -87,7 +95,7 @@ import {
   startEmbeddingServer,
 } from '../../rag/embeddingServer'
 import { ingestDocument, retrieveChunks } from '../../rag/langchainCalls'
-import type { IpcMutationResult, IpcOk, IpcOkWith } from '@/types/ipcChannels'
+import type { IpcMutationResult, IpcOkWith } from '@/types/ipcChannels'
 import type { SpeechSynthesisRequest } from '@/types/speechIpc'
 
 const execAsync = promisify(exec)
@@ -104,6 +112,7 @@ export type CoreDeps = {
   getServiceRegistry: () => ApiServiceRegistryImpl | null
   getLangchainChild: () => UtilityProcess | null
   getDemoProfile: () => DemoProfile | null
+  demoModeConfig: DemoModeConfig
   setDemoProfile: (profile: DemoProfile | null) => void
   settings: LocalSettings
   persistLocalSettingsToDisk: () => void
@@ -188,21 +197,21 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
       return LocalSettingsSchema.parse(deps.settings)
     },
 
-    updateLocalSettings: (_event, updates: Partial<LocalSettings>) => {
+    updateLocalSettings: (_event, updates: Partial<LocalSettings>): IpcMutationResult => {
+      // The demoMode:* rows own these keys: they know about the Demo Policy and Demo Mode's lock.
+      if (deps.demoModeConfig.touchesDemoModeKeys(updates)) {
+        deps.appLogger.warn(
+          `Refused a Demo Mode settings change via updateLocalSettings: ${Object.keys(updates).join(', ')}`,
+          'demo-mode',
+        )
+        return { success: false, error: 'Demo Mode settings are changed through demoMode:* only' }
+      }
       Object.assign(deps.settings, updates)
       // Any of these can change which preset files the catalog reads or injects.
-      if (
-        'productMode' in updates ||
-        'isDemoModeEnabled' in updates ||
-        'isAgentPresetEnabled' in updates ||
-        'showDebugSettingsInUI' in updates
-      ) {
+      if ('productMode' in updates || 'showDebugSettingsInUI' in updates) {
         deps.invalidatePresetCatalog()
       }
-      const shouldReloadDemoProfile =
-        deps.settings.isDemoModeEnabled &&
-        ('productMode' in updates || 'isDemoModeEnabled' in updates)
-      if (shouldReloadDemoProfile) {
+      if (deps.settings.isDemoModeEnabled && 'productMode' in updates) {
         const modeDemoDir = deps.getModeDemoDir(deps.settings)
         const baseDemoDir = path.join(deps.modesDir, 'base', 'demo')
         try {
@@ -552,12 +561,7 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
 
     /** To check whether demo mode is enabled or not for AIPG */
     getDemoModeSettings: () => {
-      return {
-        isDemoModeEnabled: deps.settings.isDemoModeEnabled,
-        demoModeResetInSeconds: deps.settings.demoModeResetInSeconds,
-        demoModePasscode: deps.settings.demoModePasscode,
-        profile: deps.getDemoProfile(),
-      }
+      return { ...deps.demoModeConfig.currentDemoConfig(), profile: deps.getDemoProfile() }
     },
 
     showOpenDialog: async (event, options) => {
@@ -722,13 +726,19 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
     embedInputUsingRag: (_event, embedInquiry: EmbedInquiry) =>
       retrieveChunks(deps.handleUtilityFunction, deps.getLangchainChild(), embedInquiry),
 
-    warmupKVCacheForDocument: (_event, request: WarmupRequest) => {
-      return deps.handleUtilityFunction<WarmupRequest, IpcOk>(
-        'warmupKVCacheForDocument',
-        deps.getLangchainChild(),
-        request,
-      )
-    },
+    warmupKVCacheForDocument: (_event, request: WarmupRequest) =>
+      warmupKmDocument(request, (workerRequest) =>
+        deps.handleUtilityFunction<WarmupWorkerRequest, WarmupWorkerResult>(
+          'warmupKVCacheForDocument',
+          deps.getLangchainChild(),
+          workerRequest,
+        ),
+      ),
+
+    cancelKmWarmup: () =>
+      cancelKmDocumentWarmup(async () =>
+        deps.handleUtilityFunction('abortKVCacheWarmup', deps.getLangchainChild(), undefined),
+      ),
 
     getServices: () => {
       const registry = deps.getServiceRegistry() ?? deps.peekApiServiceRegistry()
@@ -1435,12 +1445,11 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
 
     updatePresetsFromIntelRepo: () => {
       const mode = deps.resolveProductMode(deps.settings)
-      const variant = deps.settings.isDemoModeEnabled ? 'demo' : 'presets'
       const config = deps.getPresetLoadConfig(deps.settings)
       const result = deps.updateIntelPresets(
         deps.settings.remoteRepository,
         mode,
-        variant,
+        'presets',
         config.baseDir,
         config.modeDir,
       )
@@ -1458,7 +1467,11 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
       }
       deps.invalidatePresetCatalog()
       try {
-        return await deps.loadPresetFiles(config)
+        return presetFilesForWindow(
+          await deps.loadPresetFiles(config),
+          deps.settings,
+          deps.getDemoProfile(),
+        )
       } catch (error) {
         deps.appLogger.error(`Failed to load presets: ${error}`, 'electron-backend')
         return []
@@ -1478,7 +1491,7 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
         const userDataPath = app.getPath('documents')
         const presetsPath = path.join(userDataPath, 'AI Playground', 'presets')
         const presets = await deps.readPresetsFromDir(presetsPath)
-        return [...presets.values()]
+        return presetFilesForWindow([...presets.values()], deps.settings, deps.getDemoProfile())
       } catch (error) {
         deps.appLogger.error(`Failed to load user presets: ${error}`, 'electron-backend')
         return []
@@ -1502,6 +1515,20 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
         return true
       } catch (error) {
         deps.appLogger.error(`Failed to save user preset: ${error}`, 'electron-backend')
+        return false
+      }
+    },
+
+    deleteUserPreset: async (_event, name: string) => {
+      try {
+        const presetsPath = path.join(app.getPath('documents'), 'AI Playground', 'presets')
+        const filePath = path.join(presetsPath, `${name.replace(/[^a-z0-9]/gi, '_')}.json`)
+        await fs.promises.rm(filePath, { force: true })
+        deps.appLogger.info(`Deleted user preset ${filePath}`, 'electron-backend')
+        deps.invalidatePresetCatalog()
+        return true
+      } catch (error) {
+        deps.appLogger.error(`Failed to delete user preset: ${error}`, 'electron-backend')
         return false
       }
     },
@@ -1573,25 +1600,7 @@ export function buildCoreSendRegistry(deps: CoreSendDeps) {
     ondragstart: async (event, filePath) => {
       const imagePath = getAssetPathFromUrl(filePath, deps)
       if (!imagePath) return
-      let thumbnail: Electron.NativeImage
-      try {
-        thumbnail = await nativeImage.createThumbnailFromPath(imagePath, {
-          height: 128,
-          width: 128,
-        })
-      } catch (_e: unknown) {
-        thumbnail = await nativeImage.createThumbnailFromPath(
-          path.join(deps.externalRes, 'cam.png'),
-          {
-            height: 128,
-            width: 128,
-          },
-        )
-      }
-      event.sender.startDrag({
-        file: imagePath,
-        icon: thumbnail,
-      })
+      await startFileDrag(event.sender, imagePath, path.join(deps.externalRes, 'cam.png'))
     },
 
     // Detach the main window's DevTools window.
@@ -1615,12 +1624,6 @@ export function buildCoreSendRegistry(deps: CoreSendDeps) {
       if (win) {
         win.minimize()
       }
-    },
-
-    // Quit outright instead of closing the window and hoping that cascades into a
-    // quit: `app.quit()` always reaches the gated teardown in `before-quit`.
-    exitApp: async () => {
-      app.quit()
     },
 
     // Save a generated image to a file the user picks in a save dialog.
@@ -1705,15 +1708,7 @@ export function buildCoreSendRegistry(deps: CoreSendDeps) {
     openImageInFolder: (_event, url) => {
       const imagePath = getAssetPathFromUrl(url, deps)
       if (!imagePath) return
-
-      if (process.platform === 'win32') {
-        // `execFile`, not `exec`: the path is passed as an argument rather than
-        // spliced into a shell command line, so a media path containing a
-        // quote or an `&` opens the folder instead of running as a command.
-        execFile('explorer.exe', ['/select,', imagePath])
-      } else {
-        shell.showItemInFolder(imagePath)
-      }
+      revealFileInFolder(imagePath)
     },
 
     // Enter or leave full screen on the main window.

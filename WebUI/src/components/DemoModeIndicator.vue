@@ -13,5 +13,5 @@ import { useDemoMode } from '@/assets/js/store/demoMode'
 
 const demoMode = useDemoMode()
 
-const isDemoModeOn = computed(() => demoMode.enabled)
+const isDemoModeOn = computed(() => demoMode.guidance)
 </script>

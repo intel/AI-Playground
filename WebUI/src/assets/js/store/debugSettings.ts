@@ -1,5 +1,6 @@
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { ref } from 'vue'
+import { updateLocalSettingsReported } from '@/lib/localSettingsUpdate'
 
 // Machine-level debug controls. Their values live in settings.json (main reads
 // them), but the *controls* only appear when that file also sets
@@ -30,41 +31,33 @@ export function debugSettingsVisible(): boolean {
   return snapshot?.showDebugSettingsInUI === true
 }
 
+/** Running from source (`npm run dev`) or with the debug controls shown. */
+export function developerMode(): boolean {
+  return window.envVars?.debugToolsEnabled === true || debugSettingsVisible()
+}
+
 export const useDebugSettings = defineStore('debugSettings', () => {
   const visible = ref(debugSettingsVisible())
-  // Not gated on `visible`: the Agent preset is an ordinary developer setting.
-  const agentPresetEnabled = ref(snapshot?.isAgentPresetEnabled === true)
   const oemVendorOverride = ref<string | null>(snapshot?.oemVendorOverride ?? null)
   const phisonSsdDetected = ref(snapshot?.PhisonSSDdetected === true)
   const remoteRepository = ref(snapshot?.remoteRepository ?? '')
   // Edited as a comma-separated list; stored as an array.
   const openvinoImageGenDevices = ref((snapshot?.openvinoImageGenDevices ?? []).join(', '))
 
-  /**
-   * The preset is filtered out while presets are read in the main process, so the
-   * caller only has to re-read them afterwards — no restart. Reloading is left to
-   * the caller to keep this store free of store dependencies (the preset store
-   * reaches back here through the dev presets).
-   */
-  async function setAgentPresetEnabled(value: boolean) {
-    agentPresetEnabled.value = value
-    await window.electronAPI.updateLocalSettings({ isAgentPresetEnabled: value })
-  }
-
   async function setOemVendorOverride(value: string | null) {
     oemVendorOverride.value = value
-    await window.electronAPI.updateLocalSettings({ oemVendorOverride: value })
+    await updateLocalSettingsReported({ oemVendorOverride: value })
   }
 
   async function setPhisonSsdDetected(value: boolean) {
     phisonSsdDetected.value = value
-    await window.electronAPI.updateLocalSettings({ PhisonSSDdetected: value })
+    await updateLocalSettingsReported({ PhisonSSDdetected: value })
   }
 
   async function saveRemoteRepository() {
     const value = remoteRepository.value.trim()
     if (!value) return
-    await window.electronAPI.updateLocalSettings({ remoteRepository: value })
+    await updateLocalSettingsReported({ remoteRepository: value })
   }
 
   async function saveOpenvinoImageGenDevices() {
@@ -73,13 +66,11 @@ export const useDebugSettings = defineStore('debugSettings', () => {
       .map((d) => d.trim())
       .filter((d) => d.length > 0)
     if (value.length === 0) return
-    await window.electronAPI.updateLocalSettings({ openvinoImageGenDevices: value })
+    await updateLocalSettingsReported({ openvinoImageGenDevices: value })
   }
 
   return {
     visible,
-    agentPresetEnabled,
-    setAgentPresetEnabled,
     oemVendorOverride,
     phisonSsdDetected,
     remoteRepository,

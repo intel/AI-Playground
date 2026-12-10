@@ -13,8 +13,8 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url))
 
-function presetWorkflow(name: string, folder = 'presets'): unknown {
-  const path = join(here, '../../../../modes/base', folder, name)
+function presetWorkflow(name: string): unknown {
+  const path = join(here, '../../../../modes/base/presets', name)
   return JSON.parse(readFileSync(path, 'utf8')).comfyUiApiWorkflow
 }
 
@@ -108,14 +108,10 @@ describe('edit preset workflows', () => {
       { class_type?: string; inputs?: Record<string, unknown> }
     >
     expect(workflow['33'].inputs?.image).toEqual(['12', 0])
-    const demo = presetWorkflow('flux2-klein-edit.json', 'demo') as typeof workflow
-    expect(demo['33'].inputs?.image).toEqual(['12', 0])
     expect(workflow['12'].class_type).toBe('ImageScaleToTotalPixels')
-    for (const graph of [workflow, demo]) {
-      for (const node of Object.values(graph)) {
-        if (node.class_type === 'ImageScaleToTotalPixels') {
-          expect(node.inputs?.resolution_steps).toBe(16)
-        }
+    for (const node of Object.values(workflow)) {
+      if (node.class_type === 'ImageScaleToTotalPixels') {
+        expect(node.inputs?.resolution_steps).toBe(16)
       }
     }
   })

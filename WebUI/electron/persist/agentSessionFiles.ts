@@ -189,6 +189,12 @@ function bootstrapFromIndex(index: AgentSessionIndexFile): Promise<AgentSessionB
   }))
 }
 
+/** Empty while the session has no record on disk yet, or no title. */
+export async function readAgentSessionTitle(id: string): Promise<string> {
+  if (!isSafeFileId(id)) return ''
+  return recordFromDocOrNull(await readJson(sessionFile(id), LOG_SCOPE))?.title ?? ''
+}
+
 // ── Public API (IPC handlers) ─────────────────────────────────────────────────
 
 export async function bootstrapAgentSessions(): Promise<AgentSessionBootstrap> {
@@ -256,6 +262,13 @@ export async function migrateLegacyAgentSessions(
 }
 
 /** Upsert one session record (messages sanitized here) plus its index entry. */
+/** The workspace a saved session record points at; null for an unknown or placeholder id. */
+export async function readAgentSessionWorkspaceDir(id: string): Promise<string | null> {
+  if (!isSafeFileId(id)) return null
+  const record = recordFromDocOrNull(await readJson(sessionFile(id), LOG_SCOPE))
+  return record?.workspaceDir || null
+}
+
 export async function saveAgentSession(record: AgentSessionRecordWire): Promise<void> {
   assertSafeFileId(record.id, 'agent session')
   return serialize(record.id, async () => {

@@ -23,6 +23,7 @@ import {
   BrowserWindow,
   dialog,
   net,
+  powerMonitor,
   protocol,
   safeStorage,
   screen,
@@ -34,7 +35,6 @@ import {
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import fs from 'fs'
-import { randomUUID } from 'node:crypto'
 import { PathsManager } from './kernel/pathsManager'
 import {
   LocalSettingsSchema,
@@ -42,6 +42,7 @@ import {
   type LocalSettings,
 } from './kernel/localSettings.ts'
 import { writableConfigFile } from './kernel/userConfig.ts'
+import { isDeveloperMode, setDeveloperModeSettings } from './kernel/developerMode.ts'
 import { appLoggerInstance } from './observability/logger.ts'
 import {
   aiplaygroundApiServiceRegistry,
@@ -105,8 +106,8 @@ import {
 import {
   cancelAgentTurn,
   deleteAgentSession,
-  isAgentTurnActive,
   listAgentCapabilities,
+  openAgentTurnSessionIds,
   resetAgentSession,
   setAgentModeMainWindow,
   shutdownAgentMode,
@@ -116,10 +117,28 @@ import {
 import { getKernelSnapshot, onKernelEvent, setKernelEventWindow } from './kernel/kernelBus'
 import { registerInvokeHandlers, registerSendHandlers } from './kernel/ipcRegistries'
 import { typedSend } from './kernel/typedIpc'
-import { bindRendererBusyReset, resolveClosePolicy } from './kernel/windowLifecycle'
+import { bindRendererWorkReset, createCloseCoordinator } from './kernel/closeCoordinator'
+import {
+  askWindowToClose,
+  handleCloseAnswer,
+  handleCloseBridgeReady,
+  holdSchedules,
+  refreshWhileAsking,
+  showRefreshedCloseQuestion,
+} from './kernel/closeAsk'
+import { createInFlightWork } from './kernel/inFlightWork'
 import { setVerboseLogging as setVerboseAgentLogging } from './agent/piAgentLog.ts'
 import { setRagAccess } from './agent/ragAccess.ts'
 import { importAttachment } from './agent/workspaceAttachments.ts'
+import { workspaceMediaFileActions } from './agent/workspaceMediaFile.ts'
+import { sessionWorkspaceDir } from './agent/sessionWorkspace.ts'
+import {
+  openDirectory,
+  openFileWithSystem,
+  revealFileInFolder,
+  saveFileCopy,
+  startFileDrag,
+} from './adapters/osFileActions.ts'
 import {
   dedicatedEmbeddingServerUrl,
   EMBEDDING_SERVICE_BY_BACKEND,
@@ -131,6 +150,7 @@ import { ingestDocument, retrieveChunks } from './rag/langchainCalls.ts'
 import { handleChatAnswer, rejectAllChatAsks } from './chat/chatAsk.ts'
 import type { ArtifactMissingModel } from '@/types/mediaRequests'
 import type { IpcOkWith } from '@/types/ipcChannels'
+import { allowsToolCalling } from '@/lib/toolCallingPolicy'
 import {
   cancelActiveArtifactRun,
   setArtifactRunnerDeps,
@@ -140,11 +160,18 @@ import {
   awaitChatWindow,
   cancelArtifactRun,
   cancelAllArtifactRuns,
-  artifactWorkOpen,
+  openArtifactRuns,
+  openTextRequests,
   setOrchestratorDeps,
   submitArtifactRun,
 } from './kernel/orchestrator'
 import { setMediaCatalogProvider } from './agent/capabilities/mediaDirect'
+import {
+  applySharedUsePolicyToCatalog,
+  listSharedUsePresets,
+  sharedUsePolicyOf,
+} from './artifact/sharedUsePolicy'
+import { isEphemeralSession, isKioskWindow } from '@/lib/sharedUsePolicy'
 import { chatInferenceStreamsActive } from './chat/chatModelMain'
 import {
   ensureChatBackendReady,
@@ -165,18 +192,37 @@ import {
   handlePermissionsPromptResponse,
   rejectAllPermissionPrompts,
 } from './permissions/promptAdapter'
+import { clearRendererWaits, setAwaitingUser } from './kernel/userWait'
+import {
+  setNotificationChannel,
+  setNotificationConfig,
+  setNotificationWindowShown,
+  startAutoNotifications,
+} from './agent/notifier'
+import { homeAgentNotificationChannel } from './agent/notificationChannelSend'
+import {
+  buildNotificationsRegistry,
+  buildNotificationsSendRegistry,
+} from './kernel/registries/notifications'
+import {
+  channelMessageOwner,
+  forgetSessionMessages,
+  setChannelMessageMapDeps,
+  wipeDemoChannelMessageMap,
+} from './persist/channelMessageMap'
 import {
   grant as grantPermission,
   listGrants,
   migrateGrants,
   requestDownloadConsent,
   requestVramWarningConsent,
+  restore as restorePermission,
   revoke as revokePermission,
 } from './permissions/permissionsService'
 import { setPermissionGrantsDeps, wipeDemoPermissionGrants } from './persist/grantsStore'
 import {
-  anyChatTurnActive,
   cancelChatTurn,
+  openChatTurns,
   resumeChatTurn,
   setChatEngineDeps,
   submitChatTurn,
@@ -200,7 +246,10 @@ import { buildChatRegistry } from './kernel/registries/chat'
 import { buildComfyuiRegistry } from './kernel/registries/comfyui'
 import { buildGamesRegistry } from './kernel/registries/games'
 import { buildMcpRegistry, buildMcpSendRegistry } from './kernel/registries/mcp'
-import { buildPermissionsRegistry } from './kernel/registries/permissions'
+import {
+  buildPermissionsRegistry,
+  buildPermissionsSendRegistry,
+} from './kernel/registries/permissions'
 import { buildWebBrowserRegistry } from './kernel/registries/webBrowser'
 import { buildArtifactRegistry } from './kernel/registries/artifact'
 import { buildCloudProviderRegistry } from './kernel/registries/cloudProvider'
@@ -215,6 +264,8 @@ import { buildMediaItemsRegistry } from './kernel/registries/mediaItems'
 import { buildPreferencesRegistry } from './kernel/registries/preferences'
 import { buildRagDocumentsRegistry } from './kernel/registries/ragDocuments'
 import { buildSafeStorageRegistry } from './kernel/registries/safeStorage'
+import { buildDemoModeRegistry } from './kernel/registries/demoMode'
+import { createDemoModeConfig } from './kernel/demoModeConfig'
 import {
   buildScreenshotRegistry,
   buildScreenshotSendRegistry,
@@ -229,6 +280,7 @@ import {
   bootstrapAgentSessions,
   deleteAgentSessionRecord,
   migrateLegacyAgentSessions,
+  readAgentSessionTitle,
   saveAgentSession,
   saveAgentSessionActiveId,
   setAgentSessionFileDeps,
@@ -258,6 +310,14 @@ import {
   wipeDemoAgentWorkspace,
   writeAgentWorkspaceState,
 } from './persist/workspaceStateFiles'
+import {
+  deleteAgentTask,
+  readAgentTasks,
+  saveAgentTask,
+  setAgentTaskFilesDeps,
+  settleTaskRunsOnQuit,
+  wipeDemoAgentTasks,
+} from './persist/agentTaskFiles'
 
 import {
   migrateRagDocumentSection,
@@ -288,14 +348,15 @@ import {
   openScreenCaptureSettings,
 } from './adapters/hardware/screenCapture.ts'
 import { packagedResourcesRoot, writableConfigRoot } from './kernel/aipgRoot.ts'
-import { loadDemoProfile, type DemoProfile } from './persist/demoProfile.ts'
+import { loadDemoProfile, loadModeDemoProfile, type DemoProfile } from './persist/demoProfile.ts'
+import { writeLocalSettingsFile } from './persist/localSettingsFile'
 import {
   classifyDetectedDevices,
   detectGpuHardwareDevices,
   getXpuSmiExePath,
 } from './adapters/hardware/hardwareDiscovery.ts'
 import { registerSettingsPersist } from './adapters/hardware/defaultDeviceSelection.ts'
-import { appShutdown } from './kernel/shutdown.ts'
+import { appShutdown, type ShutdownCause } from './kernel/shutdown.ts'
 import {
   handleChatTelemetryEvent,
   initLaminarTracing,
@@ -423,15 +484,38 @@ const appLogger = appLoggerInstance
 let win: BrowserWindow | null
 let serviceRegistry: ApiServiceRegistryImpl | null = null
 
-// The renderer's half of the hidden-window close policy: true while it has
-// tracked activities in flight (a chat turn, a generation — see the activities
-// sink). Pushed over `lifecycle:busy` whenever it flips.
-let rendererBusy = false
+// Set once the user (or the OS) has decided to quit; later closes and `before-quit` pass through.
+let quitCause: ShutdownCause | null = null
 
-function isHomeAgentRunning(): boolean {
-  const service = serviceRegistry?.getService('home-agent-backend')
-  return service?.get_info().status === 'running'
+function quitApp(): void {
+  quitCause ??= 'quit'
+  app.quit()
 }
+
+const inFlightWork = createInFlightWork({
+  openAgentTurnSessionIds,
+  readAgentSessionTitle,
+  openChatTurns,
+  openTextRequests,
+  openArtifactRuns,
+  readAgentTasks,
+})
+
+const closeCoordinator = createCloseCoordinator({
+  listInFlightWork: inFlightWork.list,
+  askWindow: (question) => askWindowToClose(win, question),
+  showRefreshedQuestion: showRefreshedCloseQuestion,
+  whileAsking: refreshWhileAsking,
+  quit: () => {
+    destroyWebBrowser()
+    quitApp()
+  },
+  suspendSchedules: () => holdSchedules(win, true),
+  resumeSchedules: () => holdSchedules(win, false),
+  minimizeWindow: () => {
+    if (win && !win.isDestroyed()) win.minimize()
+  },
+})
 
 function cloudProviderKeyPath(providerId: string): string {
   return path.join(app.getPath('userData'), `cloud-provider-${providerId}.json`)
@@ -520,35 +604,15 @@ const appSize = {
   height: 128,
   maxChatContentHeight: 0,
 }
-/**
- * Bundled presets whose feature is switched off on this machine.
- *
- * They are dropped while presets are read, so nothing downstream — the selector,
- * the settings sidebar, preset switching — ever learns they exist. Anything that
- * still points at one (a persisted `activePresetName`) falls back on its own.
- */
-function disabledFeaturePresets(s: LocalSettings): string[] {
-  const disabled: string[] = []
-  if (!s.isAgentPresetEnabled) disabled.push('agent')
-  return disabled
-}
-
 function getPresetLoadConfig(s: LocalSettings): PresetLoadConfig {
   const mode = resolveProductMode(s)
-  const variant = s.isDemoModeEnabled ? 'demo' : 'presets'
   const modeConfig = loadModeConfig(mode)
-  const basePresetsDir = path.join(modesDir, 'base', 'presets')
-  // `includePresets` (when defined) takes precedence over `excludePresets`, so a
-  // disabled preset has to be taken out of both lists.
-  const disabled = new Set(disabledFeaturePresets(s))
-  const includePresets = modeConfig?.includePresets?.filter((p) => !disabled.has(p))
-  const excludePresets = [...(modeConfig?.excludePresets ?? []), ...disabled]
   return {
-    baseDir: path.join(modesDir, 'base', variant),
-    modeDir: path.join(modesDir, mode, variant),
-    imageFallbackDirs: variant === 'demo' ? [basePresetsDir] : [],
-    includePresets,
-    excludePresets,
+    baseDir: path.join(modesDir, 'base', 'presets'),
+    modeDir: path.join(modesDir, mode, 'presets'),
+    imageFallbackDirs: [],
+    includePresets: modeConfig?.includePresets,
+    excludePresets: modeConfig?.excludePresets ?? [],
     excludeVariantBackends: modeConfig?.excludeVariantBackends,
   }
 }
@@ -558,6 +622,7 @@ function getModeDemoDir(s: LocalSettings): string {
 }
 
 let settings = LocalSettingsSchema.parse({})
+setDeveloperModeSettings(() => settings.showDebugSettingsInUI)
 let demoProfile: DemoProfile | null = null
 
 /** Packaged read-only default: `resources/settings.json` (dev: `external/settings-dev.json`). */
@@ -588,23 +653,23 @@ function getWritableSettingsPath(): string {
 }
 
 function persistLocalSettingsToDisk(): void {
-  const settingPath = getWritableSettingsPath()
-  const parsed = LocalSettingsSchema.parse(settings)
-  const serialized = JSON.stringify(parsed, null, 2)
-  const tmpPath = `${settingPath}.${randomUUID()}.tmp`
   try {
-    fs.mkdirSync(path.dirname(settingPath), { recursive: true })
-    fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8' })
-    fs.renameSync(tmpPath, settingPath)
+    writeLocalSettingsFile(getWritableSettingsPath(), demoModeConfig.toUserSettingsFile(settings))
   } catch (e) {
-    try {
-      fs.unlinkSync(tmpPath)
-    } catch {
-      // ignore cleanup failure
-    }
     appLogger.error(`failed to persist local settings: ${e}`, 'electron-backend')
   }
 }
+
+const demoModeConfig = createDemoModeConfig({
+  settings: () => settings,
+  writeUserSettings: (toWrite) => writeLocalSettingsFile(getWritableSettingsPath(), toWrite),
+  onDemoModeChanged: (enabled) => {
+    invalidatePresetCatalog()
+    if (enabled) {
+      demoProfile = loadModeDemoProfile(modesDir, resolveProductMode(settings), appLogger)
+    }
+  },
+})
 
 // Let backend services persist the settings they auto-populate (e.g. the default
 // device chosen after install) without importing main.ts's private writer.
@@ -689,16 +754,11 @@ async function loadSettings() {
     }
   }
 
+  demoModeConfig.applyEffectiveDemoConfig()
   appLogger.info(`settings loaded: ${JSON.stringify({ settings })}`, 'electron-backend')
 
   if (settings.isDemoModeEnabled) {
-    const modeDemoDir = getModeDemoDir(settings)
-    const baseDemoDir = path.join(modesDir, 'base', 'demo')
-    try {
-      demoProfile = loadDemoProfile(modeDemoDir, baseDemoDir, appLogger)
-    } catch (e) {
-      appLogger.error(`Failed to load demo profile: ${e}`, 'demo-profile')
-    }
+    demoProfile = loadModeDemoProfile(modesDir, resolveProductMode(settings), appLogger)
   }
 
   return settings
@@ -722,9 +782,7 @@ async function createWindow() {
   setWebBrowserMainWindow(win)
   setAgentModeMainWindow(win)
   setKernelEventWindow(win)
-  bindRendererBusyReset(win.webContents, (busy) => {
-    rendererBusy = busy
-  })
+  bindRendererWorkReset(win.webContents, inFlightWork.setRendererWork)
   // The renderer that was asked a media request cannot answer from a new
   // window; settle its pendings so waiters fail instead of hanging. The same
   // holds for a chat tool execution the old renderer was told to run. Artifact
@@ -733,39 +791,16 @@ async function createWindow() {
   rejectAllMediaRequests('The app window was replaced')
   rejectAllChatAsks('The app window was replaced')
   rejectAllPermissionPrompts('The app window was replaced')
+  clearRendererWaits()
   cancelAllArtifactRuns('The app window was replaced')
   win.webContents.once('destroyed', () => {
     cancelAllArtifactRuns('The app window was replaced')
   })
   for (const runKey of activeMediaAgentRunKeys()) cancelMediaAgentRun(runKey)
   win.on('close', (event) => {
-    // Main owns the hide/reopen/quit policy (architecture-target §5.1), never
-    // the renderer: closing the window only hides it while headless work a
-    // quit would orphan is in flight — Home Agent, in-flight agent/chat/artifact
-    // work in main, or anything the renderer reported busy. A hidden window is
-    // reopened by relaunching (second-instance) or dock activation.
-    const decision = resolveClosePolicy({
-      homeAgentRunning: isHomeAgentRunning(),
-      rendererBusy,
-      agentTurnActive: isAgentTurnActive(),
-      chatTurnActive: anyChatTurnActive(),
-      artifactWorkOpen: artifactWorkOpen(),
-    })
-    if (decision === 'hide') {
-      event.preventDefault()
-      win?.hide()
-      return
-    }
-    // Tear down the headless web-browser window so the app can quit cleanly.
-    destroyWebBrowser()
-    // Quit from the main window's own close rather than waiting for
-    // `window-all-closed`, which Electron only emits once EVERY window is
-    // destroyed. Hidden helper windows (agent browser sessions, an image
-    // preview) used to swallow that event, and with it the whole teardown: the
-    // backends kept running and the single-instance lock stayed held, so the
-    // next launch was refused. macOS keeps the app alive by convention, so
-    // there the backends are freed in `window-all-closed` instead.
-    if (process.platform !== 'darwin') app.quit()
+    if (quitCause) return
+    event.preventDefault()
+    void closeCoordinator.requestClose()
   })
 
   // Windows log-off / shutdown / restart. The session cannot be stopped and the
@@ -773,7 +808,8 @@ async function createWindow() {
   // teardown beats leaving the backends behind.
   win.on('session-end', () => {
     appLogger.info('Windows session ending, stopping backends', 'electron-backend')
-    void appShutdown.shutdown(3000)
+    quitCause = 'session-end'
+    void appShutdown.shutdown('session-end', 3000)
   })
 
   // [HA-DIAG] Temporary: surface renderer `[HA-DIAG]` perf logs in the main
@@ -886,7 +922,7 @@ async function createWindow() {
 
   const session = win.webContents.session
 
-  if (settings.isDemoModeEnabled) {
+  if (isKioskWindow(settings)) {
     win.setFullScreen(true)
     win.maximize()
     win.setKiosk(true)
@@ -1107,6 +1143,8 @@ setRagAccess({
 // Everything the app spawns, torn down in dependency order: the agent first,
 // because its extensions flush state on shutdown (persistent memory writes what
 // it learned) and may still call into MCP, the services and the browser.
+// Before the agent, whose aborted turns the window would otherwise record as failed.
+appShutdown.register({ name: 'task runs', run: (cause) => settleTaskRunsOnQuit(cause) })
 appShutdown.register({ name: 'agent mode', run: () => shutdownAgentMode() })
 appShutdown.register({ name: 'MCP servers', run: () => stopAllMcpServers() })
 appShutdown.register({ name: 'backend services', run: () => serviceRegistry?.stopAllServices() })
@@ -1123,6 +1161,11 @@ appShutdown.register({ name: 'web browser', run: () => destroyWebBrowser() })
 appShutdown.register({ name: 'demo conversations', run: () => wipeDemoConversations() })
 appShutdown.register({ name: 'demo agent sessions', run: () => wipeDemoAgentSessions() })
 appShutdown.register({ name: 'demo agent workspace', run: () => wipeDemoAgentWorkspace() })
+appShutdown.register({ name: 'demo agent tasks', run: () => wipeDemoAgentTasks() })
+appShutdown.register({
+  name: 'demo channel messages',
+  run: () => wipeDemoChannelMessageMap(),
+})
 appShutdown.register({ name: 'demo media records', run: () => wipeDemoMediaRecords() })
 appShutdown.register({ name: 'demo preferences', run: () => wipeDemoPreferences() })
 appShutdown.register({ name: 'demo permission grants', run: () => wipeDemoPermissionGrants() })
@@ -1154,7 +1197,12 @@ appShutdown.register({
 // outlive us, and Electron would otherwise exit while they are still stopping.
 app.on('before-quit', (event) => {
   event.preventDefault()
-  void appShutdown.shutdown().finally(() => {
+  // Cmd+Q and the menu's Quit land here first; they ask like any other close.
+  if (!quitCause) {
+    void closeCoordinator.requestClose()
+    return
+  }
+  void appShutdown.shutdown(quitCause).finally(() => {
     if (singleInstanceLock) {
       app.releaseSingleInstanceLock()
     }
@@ -1171,31 +1219,25 @@ app.on('before-quit', (event) => {
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.on(signal, () => {
     appLogger.info(`Received ${signal}, stopping backends`, 'electron-backend')
-    void appShutdown.shutdown().finally(() => app.exit(0))
+    void appShutdown.shutdown('signal').finally(() => app.exit(0))
   })
 }
 
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q — so free the backends here instead of quitting.
-app.on('window-all-closed', async () => {
-  if (process.platform === 'darwin') {
-    await appShutdown.shutdown()
-    return
-  }
+// macOS and Linux logout / shutdown: the OS must not be blocked by the close question.
+app.whenReady().then(() => {
+  powerMonitor.on('shutdown', () => {
+    quitCause = 'session-end'
+  })
+})
+
+app.on('window-all-closed', () => {
   win = null
-  app.quit()
+  quitApp()
 })
 
 app.on('activate', () => {
-  // On OS X it's common to re-create a window in the app when the
-  // dock icon is clicked and there are no other windows open.
   if (BrowserWindow.getAllWindows().length === 0) {
     void createWindow().then(loadAppWindow)
-  } else if (win && !win.isDestroyed() && !win.isVisible()) {
-    // Hidden by the close-while-headless policy: dock activation reopens it.
-    win.show()
-    win.focus()
   }
 })
 
@@ -1204,19 +1246,10 @@ app.on('second-instance', (_event, _commandLine, _workingDirectory) => {
     if (win.isMinimized()) {
       win.restore()
     }
-    // A hidden window (closed while headless work was in flight — see the
-    // close handler in createWindow) is reopened here: a relaunch means the
-    // user wants the UI back, not a second copy.
-    if (!win.isVisible()) win.show()
     win.focus()
     return
   }
-  // We hold the single-instance lock with no window to show, so the user's
-  // relaunch is refused and nothing appears. Re-creating the window here would
-  // not help: the services captured the old one (`readonly win` in service.ts)
-  // and would keep sending status updates to dead webContents. Closing the main
-  // window now always quits (see createWindow), so this should be unreachable —
-  // log it, because it means something held the quit back.
+  // Holding the lock with no window means something held the quit back; log it.
   appLogger.warn(
     `Second instance requested while holding the lock without a window (shutting down: ${appShutdown.isShuttingDown()})`,
     'electron-backend',
@@ -1228,11 +1261,18 @@ async function initServiceRegistry(win: BrowserWindow, settings: LocalSettings) 
   const homeAgent = serviceRegistry.getService('home-agent-backend')
   if (homeAgent instanceof HomeAgentBackendService) {
     homeAgent.registerIpcHandlers()
+    setNotificationChannel(
+      homeAgentNotificationChannel((kind, action, payload) =>
+        homeAgent.channelSend(kind, action, payload),
+      ),
+    )
   }
   wireArtifactRunner(settings)
   wireConversations(settings)
   wireAgentSessions(settings)
   wireAgentWorkspace(settings)
+  wireAgentTasks(settings)
+  wireChannelMessageMap(settings)
   wireMediaRecords(settings)
   wirePreferences(settings)
   wireRagDocuments(settings)
@@ -1247,44 +1287,56 @@ async function initServiceRegistry(win: BrowserWindow, settings: LocalSettings) 
  * tail behind, and the app only ever wipes on exit otherwise.
  */
 function wireConversations(settings: LocalSettings): void {
-  setConversationFileDeps({ isDemoMode: () => settings.isDemoModeEnabled })
-  if (settings.isDemoModeEnabled) void wipeDemoConversations()
+  setConversationFileDeps({ isDemoMode: () => isEphemeralSession(settings) })
+  if (isEphemeralSession(settings)) void wipeDemoConversations()
 }
 
 /** Same demo discipline for agent-session records (step 8, §6.1). */
 function wireAgentSessions(settings: LocalSettings): void {
-  setAgentSessionFileDeps({ isDemoMode: () => settings.isDemoModeEnabled })
-  if (settings.isDemoModeEnabled) void wipeDemoAgentSessions()
+  setAgentSessionFileDeps({ isDemoMode: () => isEphemeralSession(settings) })
+  if (isEphemeralSession(settings)) void wipeDemoAgentSessions()
 }
 
 /** Same demo discipline for generated-media gallery records (step 8, §6.1). */
 function wireMediaRecords(settings: LocalSettings): void {
-  setMediaItemFileDeps({ isDemoMode: () => settings.isDemoModeEnabled })
-  if (settings.isDemoModeEnabled) void wipeDemoMediaRecords()
+  setMediaItemFileDeps({ isDemoMode: () => isEphemeralSession(settings) })
+  if (isEphemeralSession(settings)) void wipeDemoMediaRecords()
 }
 
 /** Same demo discipline for user preferences (step 8, §6.1). */
 function wirePreferences(settings: LocalSettings): void {
-  setPreferencesFileDeps({ isDemoMode: () => settings.isDemoModeEnabled })
-  if (settings.isDemoModeEnabled) void wipeDemoPreferences()
+  setPreferencesFileDeps({ isDemoMode: () => isEphemeralSession(settings) })
+  if (isEphemeralSession(settings)) void wipeDemoPreferences()
 }
 
 /** Same demo discipline for permission grants (step 13). */
 function wirePermissionGrants(settings: LocalSettings): void {
-  setPermissionGrantsDeps({ isDemoMode: () => settings.isDemoModeEnabled })
-  if (settings.isDemoModeEnabled) void wipeDemoPermissionGrants()
+  setPermissionGrantsDeps({ isDemoMode: () => isEphemeralSession(settings) })
+  if (isEphemeralSession(settings)) void wipeDemoPermissionGrants()
 }
 
 /** Same demo discipline for the RAG document list (step 8, §6.1). */
 function wireRagDocuments(settings: LocalSettings): void {
-  setRagDocumentFilesDeps({ isDemoMode: () => settings.isDemoModeEnabled })
-  if (settings.isDemoModeEnabled) void wipeDemoRagDocuments()
+  setRagDocumentFilesDeps({ isDemoMode: () => isEphemeralSession(settings) })
+  if (isEphemeralSession(settings)) void wipeDemoRagDocuments()
 }
 
 /** Same demo discipline for the agent workspace state (step 8, §6.1). */
 function wireAgentWorkspace(settings: LocalSettings): void {
-  setAgentWorkspaceFilesDeps({ isDemoMode: () => settings.isDemoModeEnabled })
-  if (settings.isDemoModeEnabled) void wipeDemoAgentWorkspace()
+  setAgentWorkspaceFilesDeps({ isDemoMode: () => isEphemeralSession(settings) })
+  if (isEphemeralSession(settings)) void wipeDemoAgentWorkspace()
+}
+
+/** Same demo discipline for the saved Tasks. */
+function wireAgentTasks(settings: LocalSettings): void {
+  setAgentTaskFilesDeps({ isDemoMode: () => isEphemeralSession(settings) })
+  if (isEphemeralSession(settings)) void wipeDemoAgentTasks()
+}
+
+/** Same demo discipline for the map of channel messages agents sent. */
+function wireChannelMessageMap(settings: LocalSettings): void {
+  setChannelMessageMapDeps({ isDemoMode: () => isEphemeralSession(settings) })
+  if (isEphemeralSession(settings)) void wipeDemoChannelMessageMap()
 }
 
 /**
@@ -1339,6 +1391,7 @@ function wireChatEngine(): void {
     // Tracing hooks: no-ops in laminar.ts unless a Laminar config is present.
     noteTimings: (timings) => noteLlamaCppChatTimings(timings),
     noteTraceContext: (context) => noteMainChatTurnContext(context),
+    toolCallingAllowed: () => allowsToolCalling(settings),
   })
   setRagRetrievalDeps({
     ensureEmbeddingServerReady: async (serviceName, embeddingModel) => {
@@ -1377,12 +1430,12 @@ function wireArtifactRunner(settings: LocalSettings): void {
 
   // The in-process media tools resolve workflows from the same catalog the
   // runner trusts (bundle + user presets, dummies behind the debug gate).
-  setMediaCatalogProvider(() =>
-    getPresetCatalog(
-      getPresetLoadConfig(settings),
-      !app.isPackaged || settings.showDebugSettingsInUI,
-    ),
-  )
+  const sharedUseCatalog = async () =>
+    applySharedUsePolicyToCatalog(
+      await getPresetCatalog(getPresetLoadConfig(settings), isDeveloperMode()),
+      sharedUsePolicyOf(settings),
+    )
+  setMediaCatalogProvider(sharedUseCatalog)
 
   setArtifactRunnerDeps({
     getComfyService: comfyService,
@@ -1399,9 +1452,9 @@ function wireArtifactRunner(settings: LocalSettings): void {
       })
       return reply.models ?? []
     },
-    requestModelConsent: async (models, onProgress) => {
+    requestModelConsent: async (models, onProgress, conversationKey) => {
       try {
-        await requestDownloadConsent(models, { onProgress })
+        await requestDownloadConsent(models, { onProgress, conversationKey })
         return true
       } catch (error) {
         appLogger.warn(`Model consent request failed: ${String(error)}`, 'electron-backend')
@@ -1412,7 +1465,9 @@ function wireArtifactRunner(settings: LocalSettings): void {
       ensureOvmsImageServerReady('openvino-backend', modelId, keepModelsLoaded, resolution),
     readMediaAsDataUri: readAipgMediaAsDataUri,
     getPlatform: () => process.platform,
-    devPresetsEnabled: () => !app.isPackaged || settings.showDebugSettingsInUI,
+    devPresetsEnabled: () => isDeveloperMode(),
+    sharedUsePolicy: () => sharedUsePolicyOf(settings),
+    trustedCatalog: sharedUseCatalog,
   })
 
   // The orchestrator owns GPU policy (step 7): every run — panel, chat tool,
@@ -1565,13 +1620,12 @@ function initEventHandle() {
   // ── Cloud Mode provider API keys ────────────────────────────────────────
   registerInvokeHandlers(buildCloudProviderRegistry({ cloudProviderKeyPath, readCloudProviderKey }))
 
-  // The renderer reports whether it has tracked work in flight; an input to
-  // the main-owned close policy (see createWindow's 'close' handler).
   registerSendHandlers(
     buildLifecycleSendRegistry({
-      setRendererBusy: (busy) => {
-        rendererBusy = busy
-      },
+      setRendererWork: inFlightWork.setRendererWork,
+      requestClose: () => void closeCoordinator.requestClose(),
+      answerClose: handleCloseAnswer,
+      closeBridgeReady: handleCloseBridgeReady,
     }),
   )
 
@@ -1599,6 +1653,7 @@ function initEventHandle() {
     getServiceRegistry: () => serviceRegistry,
     getLangchainChild: () => langchainChild,
     getDemoProfile: () => demoProfile,
+    demoModeConfig,
     setDemoProfile: (profile) => {
       demoProfile = profile
     },
@@ -1668,6 +1723,19 @@ function initEventHandle() {
   registerInvokeHandlers(
     buildSafeStorageRegistry({ settings, persistLocalSettingsToDisk, appLogger }),
   )
+  registerInvokeHandlers(
+    buildDemoModeRegistry({
+      demoModeConfig,
+      listPresets: async () =>
+        listSharedUsePresets(
+          await getPresetCatalog(getPresetLoadConfig(settings), isDeveloperMode()),
+        ),
+      relaunchApp: () => {
+        app.relaunch()
+        quitApp()
+      },
+    }),
+  )
 
   // ── Artifact runner IPC (architecture-target §4.1 step 5) ─────────────────
   // The renderer ships fully-resolved runs; the runner owns readiness,
@@ -1683,6 +1751,20 @@ function initEventHandle() {
     }),
   )
 
+  registerSendHandlers(buildPermissionsSendRegistry({ setAwaitingUser }))
+  registerSendHandlers(buildNotificationsSendRegistry({ setNotificationConfig }))
+  registerInvokeHandlers(
+    buildNotificationsRegistry({
+      channelMessageOwner,
+      appLogger: appLoggerInstance,
+    }),
+  )
+  setNotificationWindowShown(
+    () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized(),
+  )
+  const stopAutoNotifications = startAutoNotifications()
+  appShutdown.register({ name: 'auto notifications', run: () => stopAutoNotifications() })
+
   registerInvokeHandlers(
     buildPermissionsRegistry({
       requestDownloadConsent,
@@ -1690,6 +1772,7 @@ function initEventHandle() {
       listGrants,
       grantPermission,
       revokePermission,
+      restorePermission,
       migrateGrants,
       handlePermissionsPromptResponse,
     }),
@@ -1724,6 +1807,17 @@ function initEventHandle() {
       submitAgentToolResult,
       listAgentCapabilities,
       importAttachment,
+      mediaFileAction: workspaceMediaFileActions({
+        sessionWorkspaceDir,
+        mediaUrlPath: getLocalPathFromAipgMediaUrl,
+        audioDir: getAudioDir,
+        open: openFileWithSystem,
+        reveal: revealFileInFolder,
+        drag: (sender, filePath) =>
+          startFileDrag(sender, filePath, path.join(externalRes, 'cam.png')),
+        saveCopy: saveFileCopy,
+      }),
+      openWorkspaceFolder: openDirectory,
       bootstrapAgentSessions,
       migrateLegacyAgentSessions,
       saveAgentSession,
@@ -1732,6 +1826,12 @@ function initEventHandle() {
       readAgentWorkspaceState,
       migrateAgentWorkspaceState,
       writeAgentWorkspaceState,
+      readAgentTasks,
+      saveAgentTask,
+      deleteAgentTask,
+      forgetSessionMessages,
+      appLogger: appLoggerInstance,
+      toolCallingAllowed: () => allowsToolCalling(settings),
     }),
   )
 

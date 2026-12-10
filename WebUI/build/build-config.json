@@ -123,7 +123,12 @@
     {
       "from": ".",
       "to": ".",
-      "filter": ["package.json", "!**/node_modules/just-bash/vendor/cpython-emscripten/**"]
+      "filter": [
+        "package.json",
+        "!**/node_modules/just-bash/vendor/cpython-emscripten/**",
+        "!**/node_modules/lmnr-cli/**",
+        "!**/node_modules/giget/**"
+      ]
     }
   ],
   "win": {

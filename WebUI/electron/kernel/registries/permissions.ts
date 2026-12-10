@@ -1,4 +1,11 @@
-import type { PermissionsInvokeName, InvokeHandlerMap } from '../ipcRegistries'
+import type {
+  PermissionsInvokeName,
+  PermissionsSendName,
+  InvokeHandlerMap,
+  SendHandlerMap,
+} from '../ipcRegistries'
+import type { setAwaitingUser } from '../userWait'
+import type { PauseReason } from '@/types/kernelEvents'
 import { ipcErrorText, ipcFail } from '../typedIpc'
 import type { handlePermissionsPromptResponse } from '../../permissions/promptAdapter'
 import type {
@@ -7,6 +14,7 @@ import type {
   migrateGrants,
   requestDownloadConsent,
   requestVramWarningConsent,
+  restore as restorePermission,
   revoke as revokePermission,
 } from '../../permissions/permissionsService'
 
@@ -17,16 +25,21 @@ export type PermissionsDeps = {
   listGrants: typeof listGrants
   grantPermission: typeof grantPermission
   revokePermission: typeof revokePermission
+  restorePermission: typeof restorePermission
   migrateGrants: typeof migrateGrants
   handlePermissionsPromptResponse: typeof handlePermissionsPromptResponse
 }
 
 export function buildPermissionsRegistry(deps: PermissionsDeps) {
   return {
-    'permissions:requestDownload': async (_event, models) => {
+    'permissions:requestDownload': async (_event, models, options) => {
       try {
         if (!Array.isArray(models)) throw new Error('download models must be an array')
-        await deps.requestDownloadConsent(models)
+        const conversationKey = options?.conversationKey
+        await deps.requestDownloadConsent(
+          models,
+          typeof conversationKey === 'string' && conversationKey ? { conversationKey } : {},
+        )
         return { success: true as const }
       } catch (e) {
         return {
@@ -78,6 +91,17 @@ export function buildPermissionsRegistry(deps: PermissionsDeps) {
         return ipcFail(e)
       }
     },
+    'permissions:restore': async (_event, previous) => {
+      try {
+        if (!previous || typeof previous.key !== 'string') {
+          throw new Error('restore payload must be a grant')
+        }
+        const grant = await deps.restorePermission(previous)
+        return { success: true as const, grant }
+      } catch (e) {
+        return ipcFail(e)
+      }
+    },
     'permissions:migrate': async (_event, incoming) => {
       try {
         if (!incoming || typeof incoming !== 'object') {
@@ -93,4 +117,28 @@ export function buildPermissionsRegistry(deps: PermissionsDeps) {
       deps.handlePermissionsPromptResponse(payload)
     },
   } satisfies InvokeHandlerMap<PermissionsInvokeName>
+}
+
+const PAUSE_KINDS = Object.keys({
+  download: true,
+  'vram-warning': true,
+  confirmation: true,
+  question: true,
+} satisfies Record<PauseReason['kind'], true>)
+
+function validPauseReason(reason: unknown): PauseReason | undefined {
+  const { kind, summary } = (reason ?? {}) as { kind?: unknown; summary?: unknown }
+  if (typeof kind !== 'string' || !PAUSE_KINDS.includes(kind)) return undefined
+  return typeof summary === 'string' && summary
+    ? { kind: kind as PauseReason['kind'], summary: summary.slice(0, 200) }
+    : { kind: kind as PauseReason['kind'] }
+}
+
+export function buildPermissionsSendRegistry(deps: { setAwaitingUser: typeof setAwaitingUser }) {
+  return {
+    'permissions:awaitingUser': (_event, conversationKey, waiting, reason) => {
+      if (typeof conversationKey !== 'string' || typeof waiting !== 'boolean') return
+      deps.setAwaitingUser(conversationKey, waiting, waiting ? validPauseReason(reason) : undefined)
+    },
+  } satisfies SendHandlerMap<PermissionsSendName>
 }

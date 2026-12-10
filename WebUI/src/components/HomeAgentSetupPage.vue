@@ -1,6 +1,9 @@
 <template>
   <div class="px-12 py-5 max-w-5xl w-5xl">
     <h1 class="text-center py-1 px-4 rounded-sm text-3xl font-bold">Home Agent Setup</h1>
+    <p class="text-center text-sm text-muted-foreground">
+      {{ i18n.HOME_AGENT_ONLY_WHILE_OPEN }}
+    </p>
 
     <p
       v-if="!homeAgent.masterEnabled && anyEnabled"
@@ -170,6 +173,33 @@
       </div>
     </div>
 
+    <div
+      v-if="homeAgent.notificationChannelOptions.length > 0"
+      class="flex items-center gap-3 pt-6"
+    >
+      <label for="home-agent-notification-channel" class="text-sm font-medium">
+        {{ i18n.HOME_AGENT_NOTIFICATION_CHANNEL }}
+      </label>
+      <select
+        id="home-agent-notification-channel"
+        v-model="notificationChannel"
+        class="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        <option v-for="kind in homeAgent.notificationChannelOptions" :key="kind" :value="kind">
+          {{ channelName(kind) }}
+        </option>
+      </select>
+    </div>
+
+    <div class="flex items-center gap-3 pt-4">
+      <Switch id="home-agent-auto-notify" v-model="homeAgent.autoNotify" />
+      <Label for="home-agent-auto-notify">{{ i18n.HOME_AGENT_AUTO_NOTIFY }}</Label>
+    </div>
+
+    <p v-if="answerableNoticeText" class="pt-2 text-sm text-muted-foreground">
+      {{ answerableNoticeText }}
+    </p>
+
     <SetupWizardFooter
       :show-back="!isEditMode"
       :primary-label="isEditMode ? 'Done' : 'Continue'"
@@ -183,10 +213,14 @@
 import { computed, reactive, ref } from 'vue'
 import { useSetupWizard } from '@/assets/js/store/setupWizard'
 import { useHomeAgent } from '@/assets/js/store/homeAgent'
-import { CHANNELS } from '@/assets/js/store/channels/channelRegistry'
+import { useI18N } from '@/assets/js/store/i18n'
+import { CHANNELS, getDescriptor } from '@/assets/js/store/channels/channelRegistry'
 import type { ChannelKind } from '@/assets/js/store/channels/types'
+import { Switch } from '@/components/ui/switch'
+import { Label } from '@/components/ui/label'
 import SetupSidebarTile from '@/components/SetupSidebarTile.vue'
 import SetupWizardFooter from '@/components/SetupWizardFooter.vue'
+import { answerableNotice } from '@/lib/answerRouterWording'
 
 const emit = defineEmits<{
   back: []
@@ -195,7 +229,21 @@ const emit = defineEmits<{
 
 const wizard = useSetupWizard()
 const homeAgent = useHomeAgent()
+const i18n = useI18N().state
 const isEditMode = computed(() => wizard.homeAgentSetupOrigin === 'edit')
+
+const notificationChannel = computed({
+  get: () => homeAgent.notificationRoute.notificationChannel,
+  set: (kind: ChannelKind | null) => (homeAgent.chosenNotificationChannel = kind),
+})
+
+const answerableNoticeText = computed(() =>
+  notificationChannel.value ? answerableNotice(notificationChannel.value) : null,
+)
+
+function channelName(kind: ChannelKind): string {
+  return getDescriptor(kind)?.displayName ?? kind
+}
 
 const anyEnabled = computed(() => CHANNELS.some((c) => homeAgent.channelPrefs[c.kind].enabled))
 

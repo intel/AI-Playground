@@ -2,12 +2,12 @@
   <Dialog v-model:open="open">
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>Enter Demo Mode?</DialogTitle>
-        <DialogDescription> A passcode may be required to leave demo mode. </DialogDescription>
+        <DialogTitle>{{ languages.DEMO_MODE_ENTER_TITLE }}</DialogTitle>
+        <DialogDescription>{{ languages.DEMO_MODE_ENTER_DESCRIPTION }}</DialogDescription>
       </DialogHeader>
       <DialogFooter>
-        <Button variant="ghost" @click="open = false">Cancel</Button>
-        <Button @click="confirm">Enter Demo Mode</Button>
+        <Button variant="ghost" @click="open = false">{{ languages.COM_CANCEL }}</Button>
+        <Button @click="confirm">{{ languages.DEMO_MODE_ENTER_CONFIRM }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
@@ -23,11 +23,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { useI18N } from '@/assets/js/store/i18n'
 
 const emit = defineEmits<{
   confirmed: []
 }>()
 
+const languages = useI18N().state
 const open = defineModel<boolean>('open', { required: true })
 
 function confirm() {

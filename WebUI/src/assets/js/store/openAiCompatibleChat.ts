@@ -27,6 +27,7 @@ import { useConfirmations } from './confirmations'
 import { useI18N } from './i18n'
 import { useDeveloperSettings } from './developerSettings'
 import { useComputeMetrics } from './computeMetrics'
+import { useProductMode } from './productMode'
 import type { ChatTurnEnergy } from '@/lib/chatEnergy'
 import { createAppError, extractMessage, isCancellation } from '../errors/appError'
 import type { AppError } from '../errors/types'
@@ -115,6 +116,7 @@ export const useOpenAiCompatibleChat = defineStore(
     const i18nState = i18n.state
     const developerSettings = useDeveloperSettings()
     const computeMetrics = useComputeMetrics()
+    const productMode = useProductMode()
     const manuallyStopped = ref(false)
 
     // True while the model is actively emitting reasoning (i.e. the last content
@@ -206,6 +208,7 @@ export const useOpenAiCompatibleChat = defineStore(
     // chat backend accepts audio itself.
     const canTranscribeAttachments = computed(
       () =>
+        productMode.toolCallingAllowed &&
         textInference.modelSupportsToolCalling &&
         textInference.aipgToolsEnabled &&
         textInference.isBuiltinToolEnabled('transcribeAudio') &&
@@ -220,7 +223,7 @@ export const useOpenAiCompatibleChat = defineStore(
     }
 
     async function resolveTools(): Promise<ToolSet> {
-      if (!textInference.modelSupportsToolCalling) return {}
+      if (!productMode.toolCallingAllowed || !textInference.modelSupportsToolCalling) return {}
 
       const builtinTools = resolveBuiltinTools()
       const mcpTools = await resolveMcpTools()
@@ -940,6 +943,21 @@ export const useOpenAiCompatibleChat = defineStore(
       )
     }
 
+    /** KM questions wait for the document warmup: answering mid-prefill would read the documents twice. */
+    function rejectDuringKmWarmup(conversationKey: string, sideChannel: boolean): void {
+      if (!textInference.kmWarmupBlocking || !textInference.isPhisonKmRag) return
+      throw errors.report(
+        createAppError({
+          category: 'validation',
+          code: 'inference/km-warmup-in-progress',
+          severity: 'warning',
+          userMessage: i18nState.KM_WARMUP_BLOCKED,
+          surface: sideChannel ? 'silent' : 'toast',
+          context: { conversationKey },
+        }),
+      )
+    }
+
     async function generate(question: string, options?: GenerateOptions) {
       const sideChannel = options?.conversationKey !== undefined
       const targetKey = sideChannel ? options.conversationKey! : conversations.activeKey
@@ -959,6 +977,7 @@ export const useOpenAiCompatibleChat = defineStore(
 
         // 1b. Stamp meta so the thread keeps a record of its current profile.
         textInference.stampMetaForConversation(targetKey)
+        rejectDuringKmWarmup(targetKey, sideChannel)
 
         // Reset manual stop flag
         manuallyStopped.value = false
@@ -995,6 +1014,7 @@ export const useOpenAiCompatibleChat = defineStore(
         try {
           await textInference.checkModelAvailability({
             needsVision: turnCarriesImage(targetKey, options),
+            conversationKey: targetKey,
           })
         } catch (error) {
           // The user cancelling a required model download is not a failure — abort
@@ -1025,15 +1045,18 @@ export const useOpenAiCompatibleChat = defineStore(
         //    body; the engine in main runs the stream from there.
         const chat = getOrCreateChat(targetKey)
 
-        if (!sideChannel) {
-          messageInput.value = question
-        }
         const effectiveFiles =
           options?.files && options.files.length > 0
             ? options.files
             : !sideChannel && fileInput.value.length > 0
               ? fileInput.value
               : undefined
+        // The field clears on Send: the message (and its attachments) is in the
+        // transcript from here on, queued or running, and can be regenerated there.
+        if (clearInputs) {
+          messageInput.value = ''
+          fileInput.value = []
+        }
         const turnExtras = await buildTurnExtras(targetKey, question, true)
         try {
           await chat.sendMessage(
@@ -1056,10 +1079,6 @@ export const useOpenAiCompatibleChat = defineStore(
           }
         }
 
-        // The Chat onError hook records stream failures. A failed turn should keep
-        // the user's prompt/attachments for retry instead of clearing them.
-        const hadError = !!chat.error && !manuallyStopped.value
-
         const outgoingMessages = chat.messages
 
         // 5. Store RAG source in message metadata
@@ -1081,12 +1100,6 @@ export const useOpenAiCompatibleChat = defineStore(
 
         // 6. Live projection only — the engine already wrote the thread file.
         conversations.applyConversationMessages(chat.messages, targetKey)
-
-        // 7. Clear inputs only on a clean turn, so failures/stops are retryable.
-        if (clearInputs && !hadError) {
-          messageInput.value = ''
-          fileInput.value = []
-        }
       } finally {
         computeMetrics.endTurn()
         unmarkGenerating(targetKey)
@@ -1105,6 +1118,7 @@ export const useOpenAiCompatibleChat = defineStore(
       // so the new turn matches the thread's current profile (matches `generate`).
       textInference.ensureGlobalsMatchConversation(targetKey)
       textInference.stampMetaForConversation(targetKey)
+      rejectDuringKmWarmup(targetKey, false)
 
       // TTS preset: re-synthesize the prompt instead of running the LLM. Without
       // this the regenerate button falls through to `checkModelAvailability()`
@@ -1124,7 +1138,10 @@ export const useOpenAiCompatibleChat = defineStore(
       }
 
       try {
-        await textInference.checkModelAvailability({ needsVision: turnCarriesImage(targetKey) })
+        await textInference.checkModelAvailability({
+          needsVision: turnCarriesImage(targetKey),
+          conversationKey: targetKey,
+        })
       } catch (error) {
         // Cancelling a required model download aborts the regenerate quietly.
         if (isCancellation(error)) return

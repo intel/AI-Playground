@@ -1,7 +1,8 @@
 import { acceptHMRUpdate, defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { sanitizeMarkdown } from '@/lib/sanitize'
 import { parse } from '../markdownParser'
+import type { CloseAskPayload } from '@/types/lifecycleIpc'
 
 // todo: Consider adding "add-l-l-m-dialog" as well
 export type PresetRequirementsData = {
@@ -32,6 +33,29 @@ export type InstallationProgressData = {
   modelDownloadList?: DownloadModelParam[]
 }
 
+/** `ask` closes on Confirm and hands back what was accepted; `progress` downloads in the dialog. */
+export type DownloadDialogOptions =
+  | { mode: 'ask'; alreadyDownloading?: DownloadModelParam[] }
+  | {
+      mode: 'progress'
+      /** Who the download card would belong to; a panel run's own. */
+      group: string
+      /** Opens on the progress view: everything asked for is already downloading. */
+      joined?: boolean
+      alreadyDownloading?: DownloadModelParam[]
+      onConfirm?: () => void
+    }
+
+export type DownloadDialogRequest = {
+  id: number
+  list: DownloadModelParam[]
+  options: DownloadDialogOptions
+  success?: (accepted?: DownloadModelParam[]) => void
+  fail?: (reason?: unknown) => void
+  settled: boolean
+  pendingFailure?: { reason: unknown }
+}
+
 export const useDialogStore = defineStore('dialog', () => {
   // Warning dialog state
   const warningDialogVisible = ref(false)
@@ -39,12 +63,15 @@ export const useDialogStore = defineStore('dialog', () => {
   const warningConfirmFunction = ref<(_dontShowAgain?: boolean) => void>(() => {})
   const warningCancelFunction = ref<() => void>(() => {})
   const warningDontShowAgainKey = ref<string | null>(null)
+  const warningConfirmLabel = ref<string | null>(null)
+  const warningCancelLabel = ref<string | null>(null)
 
-  // Download dialog state
-  const downloadDialogVisible = ref(false)
-  const downloadList = ref<DownloadModelParam[]>([])
-  const downloadSuccessFunction = ref<(() => void) | undefined>(undefined)
-  const downloadFailFunction = ref<((reason?: unknown) => void) | undefined>(undefined)
+  // Download dialog state: requests wait their turn and are never replaced.
+  const downloadRequests = shallowRef<DownloadDialogRequest[]>([])
+  const currentDownloadRequest = computed(() => downloadRequests.value[0] ?? null)
+  const downloadDialogVisible = computed(() => currentDownloadRequest.value !== null)
+  const downloadList = computed(() => currentDownloadRequest.value?.list ?? [])
+  let nextDownloadRequestId = 0
 
   // Preset requirements dialog state
   const presetRequirementsDialogVisible = ref(false)
@@ -83,6 +110,8 @@ export const useDialogStore = defineStore('dialog', () => {
     warningConfirmFunction.value = func
     warningCancelFunction.value = options?.onCancel ?? (() => {})
     warningDontShowAgainKey.value = options?.dontShowAgainKey ?? null
+    warningConfirmLabel.value = null
+    warningCancelLabel.value = null
     warningDialogVisible.value = true
   }
 
@@ -92,34 +121,104 @@ export const useDialogStore = defineStore('dialog', () => {
    * dismissed). Used for human-in-the-loop approvals (e.g. the Home Agent
    * self-configuration tool on the desktop).
    */
-  function requestConfirmation(message: string): Promise<boolean> {
+  function requestConfirmation(
+    message: string,
+    buttons?: { confirm?: string; cancel?: string },
+  ): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       warningMessage.value = sanitizeMarkdown(parse(message) as string)
       warningDontShowAgainKey.value = null
+      warningConfirmLabel.value = buttons?.confirm ?? null
+      warningCancelLabel.value = buttons?.cancel ?? null
       warningConfirmFunction.value = () => resolve(true)
       warningCancelFunction.value = () => resolve(false)
       warningDialogVisible.value = true
     })
   }
 
+  /** Main's open close question; null while none is asked. */
+  const closeQuestion = ref<CloseAskPayload | null>(null)
+
   function closeWarningDialog() {
     warningDialogVisible.value = false
     warningDontShowAgainKey.value = null
+    warningConfirmLabel.value = null
+    warningCancelLabel.value = null
   }
 
+  function removeDownloadRequest(request: DownloadDialogRequest) {
+    downloadRequests.value = downloadRequests.value.filter((open) => open !== request)
+  }
+
+  /** Queues a request behind any already shown; the caller hears only its own outcome. */
   function showDownloadDialog(
     downList: DownloadModelParam[],
-    success?: () => void,
+    success?: (accepted?: DownloadModelParam[]) => void,
     fail?: (reason?: unknown) => void,
-  ) {
-    downloadList.value = downList
-    downloadSuccessFunction.value = success
-    downloadFailFunction.value = fail
-    downloadDialogVisible.value = true
+    options?: DownloadDialogOptions,
+  ): { dismiss: () => void } {
+    const id = ++nextDownloadRequestId
+    const request: DownloadDialogRequest = {
+      id,
+      list: downList,
+      options: options ?? { mode: 'progress', group: `download-dialog:${id}` },
+      success,
+      fail,
+      settled: false,
+    }
+    downloadRequests.value = [...downloadRequests.value, request]
+    return {
+      /** Withdraws this request without calling back; the caller settled it elsewhere. */
+      dismiss: () => {
+        if (request.settled) return
+        request.settled = true
+        removeDownloadRequest(request)
+      },
+    }
+  }
+
+  /** The user confirmed the shown request; an ask-only request is done with that. */
+  function downloadConfirmed(accepted: DownloadModelParam[]) {
+    const request = currentDownloadRequest.value
+    if (!request || request.settled) return
+    if (request.options.mode !== 'ask') {
+      request.options.onConfirm?.()
+      return
+    }
+    request.settled = true
+    removeDownloadRequest(request)
+    request.success?.(accepted)
+  }
+
+  function downloadCompleted() {
+    const request = currentDownloadRequest.value
+    if (!request) return
+    removeDownloadRequest(request)
+    if (request.settled) return
+    request.settled = true
+    request.success?.()
+  }
+
+  function downloadFailed(reason?: unknown) {
+    const request = currentDownloadRequest.value
+    if (!request || request.settled) return
+    request.settled = true
+    request.pendingFailure = undefined
+    request.fail?.(reason)
+  }
+
+  /** Settles the shown request once; a resumable error waits for a retry or for Close. */
+  function downloadFailedResumable(reason: unknown) {
+    const request = currentDownloadRequest.value
+    if (request && !request.settled) request.pendingFailure = { reason }
   }
 
   function closeDownloadDialog() {
-    downloadDialogVisible.value = false
+    const request = currentDownloadRequest.value
+    if (!request) return
+    const pending = request.pendingFailure
+    if (pending) downloadFailed(pending.reason)
+    removeDownloadRequest(request)
   }
 
   function showPresetRequirementsDialog(data: PresetRequirementsData, confirmFunction: () => void) {
@@ -309,16 +408,23 @@ export const useDialogStore = defineStore('dialog', () => {
     warningConfirmFunction,
     warningCancelFunction,
     warningDontShowAgainKey,
+    warningConfirmLabel,
+    warningCancelLabel,
     showWarningDialog,
     requestConfirmation,
     closeWarningDialog,
 
+    closeQuestion,
+
     // Download dialog
     downloadDialogVisible,
     downloadList,
-    downloadSuccessFunction,
-    downloadFailFunction,
+    currentDownloadRequest,
     showDownloadDialog,
+    downloadConfirmed,
+    downloadCompleted,
+    downloadFailed,
+    downloadFailedResumable,
     closeDownloadDialog,
 
     // Preset requirements dialog

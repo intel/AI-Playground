@@ -16,10 +16,26 @@ export const TOOL_ENABLEMENT_KEY = 'builtinToolEnablement'
 /** Tools that stay off until asked for; every other built-in tool defaults on. */
 const OPT_IN_TOOLS = new Set(['captureScreenshot'])
 
+/** Every built-in tool's enablement key; companion tools and `media` hang off these. */
+export const BUILTIN_TOOL_ENABLEMENT_KEYS = [
+  'comfyUI',
+  'comfyUiImageEdit',
+  'visualizeObjectDetections',
+  'captureScreenshot',
+  'browseWeb',
+  'synthesizeTextToSpeech',
+  'transcribeAudio',
+] as const
+
 export function isToolEnabled(enablement: ToolEnablement, toolName: string): boolean {
   const override = enablement[toolName]
   if (override !== undefined) return override
   return !OPT_IN_TOOLS.has(toolName)
+}
+
+/** A map that turns every built-in tool off, for a mode whose presets start without tools. */
+export function allToolsOff(): ToolEnablement {
+  return Object.fromEntries(BUILTIN_TOOL_ENABLEMENT_KEYS.map((key) => [key, false]))
 }
 
 function asToolEnablement(value: unknown): ToolEnablement | null {
@@ -31,13 +47,14 @@ function asToolEnablement(value: unknown): ToolEnablement | null {
 /**
  * The map to make live for a preset: its own if it has one, else the legacy
  * global while that is still around (a preset whose settings were never saved
- * has no entry to seed), else the defaults.
+ * has no entry to seed), else `fallback` (empty means the per-tool defaults).
  */
 export function toolEnablementForPreset(
   saved: unknown,
   legacyGlobal: ToolEnablement | null,
+  fallback: ToolEnablement = {},
 ): ToolEnablement {
-  return asToolEnablement(saved) ?? (legacyGlobal ? { ...legacyGlobal } : {})
+  return asToolEnablement(saved) ?? (legacyGlobal ? { ...legacyGlobal } : { ...fallback })
 }
 
 /**
