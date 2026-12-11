@@ -42,11 +42,25 @@
             </TooltipContent>
           </Tooltip>
         </div>
-        <div class="flex flex-row justify-between items-stretch">
+        <div
+          role="radiogroup"
+          aria-label="Aspect Ratio"
+          class="flex flex-row justify-between items-stretch"
+        >
           <div
             v-for="(res, i) in resolutionsPerMegaPixelsOption[megaPixelsIndex]"
             :key="`res-${i}`"
+            role="radio"
+            :aria-label="res.aspectRatio"
+            :aria-checked="resolutionIndex === i"
+            :aria-disabled="props.disabled || undefined"
+            :tabindex="props.disabled ? -1 : 0"
             @click="
+              () => {
+                if (!props.disabled) resolutionIndex = i
+              }
+            "
+            @keydown.enter.space.prevent="
               () => {
                 if (!props.disabled) resolutionIndex = i
               }
