@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { test, expect } from '../fixtures'
-import { FIXTURE_IMAGE, type AppDriver } from '../appDriver'
+import { FIXTURE_DOC, FIXTURE_IMAGE, type AppDriver } from '../appDriver'
 
 // Hermes' own toolsets (`hermes-acp`, see hermesConfig.ts), one call each at least. Every
 // AIPG capability is off but "Files and shell", which is what gives Hermes its file and
@@ -48,6 +48,23 @@ test.describe('Hermes native tools', { tag: '@hermes' }, () => {
       { search_files: ['search_files'] },
     )
     expect(await app.hermes.expectReply()).toMatch(/hermes-notes/)
+  })
+
+  test('file tools: read_file opens a document attached without Document search', async ({
+    app,
+  }) => {
+    test.setTimeout(60 * 60_000)
+    await prepare(app)
+
+    await app.main.attachChatFile(FIXTURE_DOC)
+    // The document is indexed on attach, with an embedding model that may need downloading.
+    await app.resolveModelDownloadOrSkip('the embedding model')
+    await app.hermes.toolTurn(
+      'Use the read_file tool to read the document attached to this Session and tell me ' +
+        'the secret passphrase of the AI Playground e2e suite.',
+      { read_file: ['read_file'] },
+    )
+    expect(await app.hermes.expectReply()).toContain('opalescent-narwhal-4271')
   })
 
   test('terminal tools: terminal, process_manage', async ({ app }) => {
