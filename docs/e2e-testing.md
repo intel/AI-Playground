@@ -35,7 +35,9 @@ boundaries; everything else belongs in Vitest. All commands run from `WebUI/`.
     the test is about plumbing rather than a real model's output.
 - **Tag by what it needs:** `@heavy` for 16 GB+ GPUs, `@openvino` for OpenVINO-only, `@llamacpp`
   for backend-free tests that should run once, `@hermes` (under `e2e/hermes/`) for the Hermes
-  harness.
+  harness, `@guide` (under `e2e/guide/`) for the Agent Box Getting Started exercises, which use the
+  guide's own models and presets, or small ones on a GPU under 16 GB (`guideProfile.ts`), and
+  stand in LAN chat for its Telegram/Slack Channel.
 - **A change that asks to be smoke-tested** (dependency bump, backend change, anything a unit test
   would not catch) → run `npm run e2e:fast` yourself and report the result; `npm test` or
   `--list` is not a substitute.
@@ -45,10 +47,11 @@ boundaries; everything else belongs in Vitest. All commands run from `WebUI/`.
 | Script                                         | Runs                                                                    |
 | ---------------------------------------------- | ----------------------------------------------------------------------- |
 | `e2e:fast`                                     | `agentic-smoke.spec.ts` only: install, a haiku turn, one image turn     |
-| `e2e:full`                                     | everything but the quick smoke and `@hermes`; random backend per test   |
+| `e2e:full`                                     | all but the quick smoke, `@hermes` and `@guide`; random backend/test    |
 | `e2e:llama` / `e2e:openvino`                   | pinned via `E2E_BACKEND`; excludes `@heavy` and the other backend's tag |
 | `e2e:llama:heavy` / `e2e:openvino:heavy`       | `@heavy` only, on that backend                                          |
 | `e2e:hermes:{llama,openvino}[:heavy]`, `:full` | the `@hermes` suite, split the same way                                 |
+| `e2e:guide`                                    | the `@guide` suite (`e2e/guide/`): the Getting Started exercises        |
 
 - `e2e:full` excludes the quick smoke — so backends are not installed twice in one run.
 - Chat tests take their backend from `chooseChatBackend` (`chatBackend.ts`): the pinned one

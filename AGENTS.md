@@ -104,10 +104,11 @@ result. Don't ask the user to run it, and don't substitute `npm test` or `--list
 | Script                                         | Runs                                                                 |
 | ---------------------------------------------- | -------------------------------------------------------------------- |
 | `e2e:fast`                                     | `agentic-smoke.spec.ts` only (install + haiku turn + one image turn) |
-| `e2e:full`                                     | everything except the quick smoke and `@hermes`; random backend/test |
+| `e2e:full`                                     | all but the quick smoke, `@hermes`, `@guide`; random backend/test    |
 | `e2e:llama` / `e2e:openvino`                   | pinned backend (`E2E_BACKEND`), no `@heavy`                          |
 | `e2e:llama:heavy` / `e2e:openvino:heavy`       | `@heavy` only on that backend                                        |
 | `e2e:hermes:{llama,openvino}[:heavy]`, `:full` | the Hermes suite (`e2e/hermes/`), split the same way                 |
+| `e2e:guide`                                    | the Getting Started guide's exercises (`e2e/guide/`, `@guide`)       |
 
 Tags: `@heavy` skips below 16 GB GPU memory (`skipIfTooHeavy()` in `e2e/hardware.ts`, call at
 describe scope; set `E2E_GPU_MEMORY_GB` on Intel shared memory). `@openvino` needs OpenVINO (gated by

@@ -1,0 +1,158 @@
+import fs from 'fs'
+import path from 'path'
+import { type ElectronApplication, type Page } from '@playwright/test'
+import { test, expect } from '../fixtures'
+import type { AppDriver } from '../appDriver'
+import {
+  captureOpenedPaths,
+  captureOpenedUrls,
+  expectDashboardChatLive,
+  openedPaths,
+  openedUrls,
+  sendDashboardPrompt,
+} from '../hermesDashboard'
+import { filesIn, guideProfile, setGuideInferencing, startGuideSession } from './guideProfile'
+
+// Exercise 1 of the Getting Started guide: Hermes builds a blog page from a prompt sent in AI
+// Playground, then a prompt typed in the Hermes dashboard adds a title image made with the
+// Session's one image preset. The page and the image are files in the Session's Workspace.
+
+const BLOG_PROMPT =
+  'Build a webpage in the style of modern tech blog that summarizes recent AI news from the ' +
+  'last week. Make the entire page local with images and site sources'
+
+const titleImagePrompt = (preset: string) =>
+  "Read over this blog post and I'd like to create a visually impactful title image for it " +
+  'that reflects the information and news happening in AI. Think as a designer and imagine ' +
+  'what would be a visually impactful image for this post. Write out a details description ' +
+  `for the image. Then use ${preset} to generate this at 16:9 ratio`
+
+/** Hermes refuses a smaller window (HERMES_MIN_CONTEXT). */
+const HERMES_MIN_CONTEXT = 65_536
+const DASHBOARD_START = 5 * 60_000
+const CHAT_LIVE = 90_000
+const BLOG_TIMEOUT = 60 * 60_000
+const TITLE_IMAGE_TIMEOUT = 45 * 60_000
+const MIRROR_TIMEOUT = 5 * 60_000
+
+const HTML = ['.html', '.htm']
+const IMAGES = ['.png', '.jpg', '.jpeg', '.webp']
+
+/** Click "Open Hermes" and load the dashboard's chat at the URL it opened. */
+async function openHermes(app: AppDriver, electronApp: ElectronApplication): Promise<Page> {
+  const opened = (await openedUrls(electronApp)).length
+  await app.settings.open('Attributes')
+  await app.hermes.harness.openDashboardButton.click()
+  await expect(app.hermes.harness.openDashboardButton).toBeEnabled({ timeout: DASHBOARD_START })
+  await expect.poll(async () => (await openedUrls(electronApp)).length).toBe(opened + 1)
+  const url = (await openedUrls(electronApp))[opened]
+  return expectDashboardChatLive(electronApp, url, CHAT_LIVE)
+}
+
+/** The blog page: the newest HTML file in the Workspace. */
+function newestPage(workspace: string): string | undefined {
+  return filesIn(workspace, HTML).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]
+}
+
+/** The `src` of every `<img>` in `html`. */
+function imageSources(html: string): string[] {
+  return [...html.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)].map((match) => match[1])
+}
+
+test.describe('Getting Started — Exercise 1: AI blog post via Hermes', { tag: '@guide' }, () => {
+  test('Hermes builds a local blog page, then titles it with an image asked for in its dashboard', async ({
+    app,
+    electronApp,
+  }) => {
+    test.setTimeout(150 * 60_000)
+    const profile = guideProfile()
+
+    await app.installAllBackends()
+    await app.hermes.ensureInstalled()
+    await captureOpenedUrls(electronApp)
+    await captureOpenedPaths(electronApp)
+
+    await startGuideSession(app)
+
+    await test.step('Inferencing tab', async () => {
+      await app.resetPresetDefaults()
+      const context = await setGuideInferencing(app, profile.hermes)
+      expect(context, 'Hermes needs a 64k window').toBeGreaterThanOrEqual(HERMES_MIN_CONTEXT)
+    })
+
+    await test.step(`Attributes tab: only ${profile.imagePreset} in Media Tools, Hermes harness`, async () => {
+      await app.settings.open('Attributes')
+      expect(await app.tools.useOnlyWorkflows([profile.imagePreset])).toBe(true)
+      await app.hermes.harness.select('Hermes Agent')
+    })
+
+    await test.step('Open Hermes, on its Chat', async () => {
+      const dashboard = await openHermes(app, electronApp)
+      await dashboard.close()
+    })
+
+    await test.step('Prompt the blog post in the Viewport and wait for it', async () => {
+      await app.settings.close()
+      await app.hermes.runTurn(BLOG_PROMPT, BLOG_TIMEOUT)
+    })
+
+    const workspace = fs.realpathSync(await app.hermes.workspaceDir())
+    let page = ''
+
+    await test.step('Review: the Workspace folder from the Prompt Toolbar holds the page', async () => {
+      await app.main.openWorkspaceFolder()
+      await expect.poll(async () => (await openedPaths(electronApp)).length).toBeGreaterThan(0)
+      const opened = (await openedPaths(electronApp)).at(-1)!
+      expect(fs.realpathSync(opened), 'the toolbar should open the Workspace').toBe(workspace)
+
+      page = newestPage(workspace) ?? ''
+      expect(page, `Hermes should have written a webpage into ${workspace}`).not.toBe('')
+      const html = fs.readFileSync(page, 'utf8')
+      expect
+        .soft(html, 'the page should cite its sources')
+        .toMatch(/<a\b[^>]*\bhref\s*=\s*["']https?:/i)
+      for (const src of imageSources(html).filter((s) => !s.startsWith('data:'))) {
+        expect.soft(src, 'the page should be entirely local').not.toMatch(/^(https?:)?\/\//i)
+      }
+    })
+
+    await test.step('Ask for a title image in the Hermes dashboard', async () => {
+      const imagesBefore = new Set(filesIn(workspace, IMAGES))
+      const shownBefore = await app.main.generatedImages.count()
+      const dashboard = await openHermes(app, electronApp)
+      try {
+        expect(dashboard.url(), 'Open Hermes should load the current Session').toContain('resume=')
+        await sendDashboardPrompt(dashboard, titleImagePrompt(profile.imagePreset))
+
+        await expect
+          .poll(
+            () => {
+              const titled = newestPage(workspace)
+              if (!titled) return false
+              const dir = path.dirname(titled)
+              return imageSources(fs.readFileSync(titled, 'utf8')).some((src) => {
+                const file = path.resolve(dir, decodeURI(src.split(/[?#]/)[0]))
+                return fs.existsSync(file) && !imagesBefore.has(file)
+              })
+            },
+            {
+              message: 'the blog page should show a newly generated title image',
+              timeout: TITLE_IMAGE_TIMEOUT,
+              intervals: [10_000],
+            },
+          )
+          .toBe(true)
+      } finally {
+        await dashboard.close()
+      }
+
+      await app.settings.close()
+      await expect
+        .poll(() => app.main.generatedImages.count(), {
+          message: 'the dashboard turn should show its image in AI Playground too',
+          timeout: MIRROR_TIMEOUT,
+        })
+        .toBeGreaterThan(shownBefore)
+    })
+  })
+})

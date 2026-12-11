@@ -54,8 +54,8 @@ export class AgentLibraryPage {
     await expect(this.tabPanel(tab)).toBeVisible()
   }
 
-  /** Select the Agent named `name`, creating it with one Step when the Library has none. */
-  async openOrCreateAgent(name: string, step: string): Promise<void> {
+  /** Select the Agent named `name`, creating it when the Library has none, and write its Steps. */
+  async openOrCreateAgent(name: string, steps: string | readonly string[]): Promise<void> {
     await test.step(`Open the Agent "${name}"`, async () => {
       await this.open()
       const existing = this.library
@@ -67,14 +67,21 @@ export class AgentLibraryPage {
         await this.library.getByRole('button', { name: 'New Agent' }).click()
         await this.library.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
       }
-      // Steps are a tab, and a new Agent starts with none.
-      await this.showTab('Steps')
-      const firstStep = this.library.getByRole('textbox', { name: 'Step 1 prompt' })
-      if ((await firstStep.count()) === 0) {
+      await this.fillSteps(typeof steps === 'string' ? [steps] : steps)
+    })
+  }
+
+  /** Write the selected Agent's Steps in order, adding each one it does not have yet. */
+  async fillSteps(steps: readonly string[]): Promise<void> {
+    // Steps are a tab, and a new Agent starts with none.
+    await this.showTab('Steps')
+    for (const [index, text] of steps.entries()) {
+      const box = this.library.getByRole('textbox', { name: `Step ${index + 1} prompt` })
+      if ((await box.count()) === 0) {
         await this.library.getByRole('button', { name: 'Add step', exact: true }).click()
       }
-      await firstStep.fill(step)
-    })
+      await box.fill(text)
+    }
   }
 
   /** Save the selected Agent's draft; a no-op when there is nothing unsaved. */
