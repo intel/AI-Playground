@@ -411,7 +411,10 @@ describe('saveDemoConfig', () => {
       demoModeResetInSeconds: null,
     })
 
-    expect(result).toMatchObject({ success: false, error: expect.stringMatching(/Demo Mode/) })
+    expect(result).toMatchObject({
+      success: false,
+      error: expect.stringMatching(/Shared Use Mode/),
+    })
     expect(writeUserSettings).not.toHaveBeenCalled()
     expect(settings).toMatchObject({ isDemoModeEnabled: true, demoModePasscode: 'old' })
   })
@@ -969,7 +972,7 @@ describe('saveDemoConfig on a Shared Install', () => {
 
     expect(result).toEqual({
       success: false,
-      error: expect.stringMatching(/new Demo Passcode/),
+      error: expect.stringMatching(/new Admin Passcode/),
     })
     expect(runs).toEqual([])
   })
