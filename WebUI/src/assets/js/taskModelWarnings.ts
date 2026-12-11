@@ -70,7 +70,7 @@ export function useTaskModelWarnings(
         : undefined,
       workflows: dummyWorkflowsOnly()
         ? presets.presets.filter((preset) => DEV_PRESET_NAMES.has(preset.name))
-        : presets.presets,
+        : presets.presets.filter((preset) => !presets.isPresetHidden(preset)),
       speech: speechToolModels(),
     })
   })

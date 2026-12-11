@@ -30,11 +30,13 @@ const EDIT_BY_PROMPT = PresetSchema.parse({
 })
 
 let presetList: Preset[]
+let hiddenPresets: Set<string>
 vi.mock('@/assets/js/store/presets', () => ({
   usePresets: () => ({
     get presets() {
       return presetList
     },
+    isPresetHidden: (preset: Preset) => hiddenPresets.has(preset.name),
   }),
 }))
 
@@ -119,6 +121,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   setActivePinia(createPinia())
   presetList = [DRAFT_IMAGE, EDIT_BY_PROMPT]
+  hiddenPresets = new Set()
   onDisk = new Set()
   speechModels = {}
   requestDownload.mockImplementation(async () => {})
@@ -150,6 +153,16 @@ describe('useTaskModelWarnings', () => {
     await settle()
     // The embedding model, sdxl/lcm, and shared/vae used by both default workflows.
     expect(warnings.missingCount.value).toBe(3)
+  })
+
+  it('leaves out a workflow the preset store hides (a Phison preset without its component)', async () => {
+    hiddenPresets = new Set(['Edit By Prompt'])
+    onDisk = new Set(['sdxl/lcm'])
+    const { warnings } = mount({ capabilities: ['media'] })
+    await settle()
+    expect(
+      warnings.warnings.value.maybe.map((need) => 'workflow' in need && need.workflow),
+    ).toEqual(['Draft Image'])
   })
 
   it('lists the default workflows’ and speech engine’s missing models', async () => {

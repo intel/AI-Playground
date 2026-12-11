@@ -403,7 +403,8 @@ function presetsForTool(toolName: string): ToolWorkflow[] {
         p.type === 'comfy' &&
         p.backend === 'comfyui' &&
         !!p.toolCategory &&
-        categories.includes(p.toolCategory),
+        categories.includes(p.toolCategory) &&
+        !presets.isPresetHidden(p),
     )
     .map((p: Preset) => ({
       name: p.name,

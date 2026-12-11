@@ -18,6 +18,7 @@ export const allBackendServiceNames = [
   'llamacpp-backend',
   'openvino-backend',
   'comfyui-backend',
+  'sdcpp-backend',
 ] as const
 
 export type BackendServiceName = (typeof allBackendServiceNames)[number]
@@ -50,6 +51,7 @@ export const useBackendServices = defineStore('backendServices', () => {
     'comfyui-backend': null,
     'llamacpp-backend': null,
     'openvino-backend': null,
+    'sdcpp-backend': null,
   })
 
   // User's version overrides (persisted)
@@ -108,6 +110,18 @@ export const useBackendServices = defineStore('backendServices', () => {
     phisonSsdDetected.value = false
   })
 
+  // Reactive copy of settings.json `disabledBackends`; the setup wizard owns the list.
+  const userDisabledBackends = ref<string[]>([])
+
+  function setUserDisabledBackends(names: readonly string[]) {
+    userDisabledBackends.value = [...names]
+  }
+
+  Promise.resolve()
+    .then(() => window.electronAPI.getLocalSettings())
+    .then((s) => setUserDisabledBackends(s?.disabledBackends ?? []))
+    .catch(() => setUserDisabledBackends([]))
+
   // Effective parameters: user override or default
   const effectiveLlamaCppParameters = computed(() => {
     if (llamaCppParameters.value !== null) {
@@ -138,6 +152,7 @@ export const useBackendServices = defineStore('backendServices', () => {
     'comfyui-backend': {},
     'llamacpp-backend': {},
     'openvino-backend': {},
+    'sdcpp-backend': {},
   })
 
   function applyInstalledVersionFromService(service: ApiServiceInformation): void {
@@ -905,6 +920,8 @@ export const useBackendServices = defineStore('backendServices', () => {
     effectiveOvmsKvCachePrecision,
     phisonSsdDetected,
     refreshPhisonSsdDetection,
+    userDisabledBackends,
+    setUserDisabledBackends,
     updateLastUsedBackend,
     resetLastUsedInferenceBackend,
     startAllSetUpServices,
