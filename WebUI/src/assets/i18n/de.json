@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "Das eigene Transkript von Hermes zu den Hermes-Unterhaltungen der Session: die vollständige Unterhaltung einschließlich abgerufener Seiteninhalte",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "Die eigenen Protokollzeilen von Hermes aus den Turns der Session, wenn die Session auf Hermes lief",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "Die Einstellungsdatei von Hermes (config.yaml) ohne Schlüssel, Tokens und Passwörter sowie die Namen der gesetzten Websuche- und Proxy-Variablen, wenn Hermes installiert ist",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Die App-Protokollzeilen dieses Programmlaufs aus den Turns der Session, auf der eingestellten Protokollstufe",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Die App-Protokollzeilen dieses Programmlaufs aus den Zeiträumen, in denen die Turns der Session liefen, auf der eingestellten Protokollstufe, einschließlich Zeilen anderer Sessions und App-Aktivitäten in diesen Zeiträumen",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "Eine Umgebungszusammenfassung (App- und Maschinendetails)",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "App-Protokolle, die sich mit der Session überschneiden",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "Eine README, die das Archiv beschreibt",

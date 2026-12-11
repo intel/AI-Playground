@@ -840,6 +840,7 @@ export async function startAgentTurn(
         harness: 'pi',
         contextWindow: modelContextWindow(config.modelConfig),
         toolNames: turn.live?.session.getActiveToolNames() ?? [],
+        ...(turn.live?.samplingParams ? { samplingParams: turn.live.samplingParams } : {}),
         builtinToolNames: turn.live?.access.definitions.map((tool) => tool.name) ?? [],
         startedAt: turnStartedAt,
         endedAt: new Date(),

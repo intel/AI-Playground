@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "La transcripción propia de Hermes de las conversaciones de Hermes de la sesión: la conversación completa, incluido el contenido de las páginas obtenidas",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "Las líneas del registro propio de Hermes de los turnos de la sesión, cuando la sesión se ejecutó en Hermes",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "El archivo de configuración de Hermes (config.yaml) sin claves, tokens ni contraseñas, y los nombres de las variables de búsqueda web y proxy definidas, cuando Hermes está instalado",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Las líneas del registro de esta ejecución de la aplicación de los turnos de la sesión, según el nivel de registro configurado",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Las líneas del registro de esta ejecución de la aplicación de los periodos en que se ejecutaron los turnos de la sesión, según el nivel de registro configurado, incluidas las líneas de otras sesiones y de la actividad de la aplicación en esos periodos",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "Un resumen del entorno (detalles de la aplicación y la máquina)",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "Registros de la aplicación que se solapan con la sesión",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "Un README que describe el archivo",

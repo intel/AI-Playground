@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "세션의 Hermes 대화에 대한 Hermes 자체 기록: 가져온 페이지 내용을 포함한 전체 대화",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "세션이 Hermes에서 실행된 경우, 세션의 턴에서 나온 Hermes 자체 로그 줄",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "Hermes가 설치된 경우, 키·토큰·비밀번호를 제거한 Hermes 설정 파일(config.yaml)과 설정된 웹 검색 및 프록시 변수의 이름",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "세션의 턴에서 나온 이번 앱 실행의 로그 줄(설정된 로그 수준 기준)",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "세션의 턴이 실행되는 동안 기록된 이번 앱 실행의 로그 줄(설정된 로그 수준 기준). 같은 시간대의 다른 세션과 앱 활동에서 나온 줄도 포함됩니다",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "환경 요약(앱 및 머신 세부 정보)",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "세션과 겹치는 앱 로그",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "아카이브를 설명하는 README",

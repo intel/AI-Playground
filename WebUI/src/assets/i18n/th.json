@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "บันทึกการสนทนาของ Hermes เองสำหรับการสนทนา Hermes ของเซสชัน: การสนทนาทั้งหมด รวมถึงเนื้อหาของหน้าที่ดึงมา",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "บรรทัดบันทึกของ Hermes เองจากเทิร์นของเซสชัน เมื่อเซสชันทำงานบน Hermes",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "ไฟล์การตั้งค่าของ Hermes (config.yaml) โดยนำคีย์ โทเค็น และรหัสผ่านออก และชื่อของตัวแปรการค้นหาเว็บและพร็อกซีที่ตั้งค่าไว้ เมื่อติดตั้ง Hermes แล้ว",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "บรรทัดบันทึกของแอปในการเรียกใช้ครั้งนี้จากเทิร์นของเซสชัน ตามระดับบันทึกที่ตั้งค่าไว้",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "บรรทัดบันทึกของแอปในการเรียกใช้ครั้งนี้ระหว่างช่วงเวลาที่เทิร์นของเซสชันทำงาน ตามระดับบันทึกที่ตั้งค่าไว้ รวมถึงบรรทัดจากเซสชันอื่นและกิจกรรมของแอปในช่วงเวลาเดียวกัน",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "สรุปสภาพแวดล้อม (รายละเอียดแอปและเครื่อง)",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "บันทึกของแอปที่คาบเกี่ยวกับเซสชัน",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "README ที่อธิบายไฟล์",

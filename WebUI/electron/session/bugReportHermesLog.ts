@@ -3,6 +3,7 @@ import path from 'node:path'
 import { cappedLogBudget, tailOf, type LogBudget } from './bugReportLogBudget'
 import { textLines, type TextMapper } from './bugReportText'
 import {
+  inRecordOrder,
   insideTurnWindows,
   localTimeToEpochMs,
   zoneKnown,
@@ -71,11 +72,12 @@ export function hermesTurnWindows(
     for (const turn of open.values()) windows.push({ startMs: turn.startMs, endMs: turn.lastMs })
     open.clear()
   }
+  const epochMs = inRecordOrder(clock)
   for (const record of records) {
     if (isGatewayStart(record)) closeAll()
     const tag = record.sessionTag
     if (!tag || !ids.has(tag)) continue
-    const timeMs = localTimeToEpochMs(record.localTime, clock)
+    const timeMs = epochMs(record.localTime)
     const turn = open.get(tag)
     if (isTurnStart(record)) {
       if (turn) windows.push({ startMs: turn.startMs, endMs: timeMs })

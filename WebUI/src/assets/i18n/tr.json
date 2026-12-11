@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "Oturumun Hermes konuşmalarının Hermes'in kendi dökümü: alınan sayfa içeriği dahil konuşmanın tamamı",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "Oturum Hermes üzerinde çalıştıysa, oturumun turlarına ait Hermes'in kendi günlük satırları",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "Hermes yüklüyse, anahtarlar, belirteçler ve parolalar çıkarılmış Hermes ayar dosyası (config.yaml) ile ayarlanmış web arama ve proxy değişkenlerinin adları",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Oturumun turlarına ait, uygulamanın bu çalışmasının ayarlı günlük düzeyindeki günlük satırları",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Oturumun turlarının çalıştığı süreler boyunca, uygulamanın bu çalışmasının ayarlı günlük düzeyindeki günlük satırları; bu sürelerdeki diğer oturumların ve uygulama etkinliğinin satırları da dahildir",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "Ortam özeti (uygulama ve makine ayrıntıları)",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "Oturumla çakışan uygulama günlükleri",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "Arşivi açıklayan bir README",

@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "Bản ghi riêng của Hermes về các cuộc hội thoại Hermes của Phiên: toàn bộ cuộc hội thoại, bao gồm nội dung trang đã tải",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "Các dòng nhật ký riêng của Hermes từ các lượt của Phiên, khi Phiên chạy trên Hermes",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "Tệp cài đặt của Hermes (config.yaml) đã loại bỏ khóa, token và mật khẩu, cùng tên của các biến tìm kiếm web và proxy đã đặt, khi Hermes đã được cài đặt",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Các dòng nhật ký của lần chạy ứng dụng này từ các lượt của Phiên, theo mức nhật ký đã cấu hình",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Các dòng nhật ký của lần chạy ứng dụng này trong thời gian các lượt của Phiên chạy, theo mức nhật ký đã cấu hình, bao gồm cả các dòng từ Phiên khác và hoạt động của ứng dụng trong cùng thời gian đó",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "Tóm tắt môi trường (chi tiết ứng dụng và máy)",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "Nhật ký ứng dụng trùng với phiên",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "README mô tả kho lưu trữ",

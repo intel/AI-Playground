@@ -56,17 +56,24 @@ test.describe('Hermes native tools', { tag: '@hermes' }, () => {
     test.setTimeout(60 * 60_000)
     await prepare(app)
 
-    await app.main.attachChatFile(FIXTURE_DOC)
-    // The document is indexed on attach, with an embedding model that may need downloading.
-    await app.resolveModelDownloadOrSkip('the embedding model')
+    await test.step('Attach a document without Document search', async () => {
+      await app.main.attachChatFile(FIXTURE_DOC)
+      // The document is indexed on attach, with an embedding model that may need downloading.
+      await app.resolveModelDownloadOrSkip('the embedding model')
+    })
     // Found on the first read only when the run named the document's path; a model left to
-    // guess still gets there, after failed reads.
-    await app.hermes.runTurn(
-      'Use only the read_file tool to read the document attached to this Session and tell ' +
-        'me the secret passphrase of the AI Playground e2e suite.',
-    )
-    await app.hermes.expectToolsCompleted({ read_file: ['read_file'] }, undefined, { every: true })
-    expect(await app.hermes.expectReply()).toContain('opalescent-narwhal-4271')
+    // guess still gets there, after failed reads or a detour through other tools.
+    await test.step('Hermes reads it with read_file alone, first time', async () => {
+      await app.hermes.runTurn(
+        'Use only the read_file tool to read the document attached to this Session and tell ' +
+          'me the secret passphrase of the AI Playground e2e suite.',
+      )
+      await app.hermes.expectToolsCompleted({ read_file: ['read_file'] }, undefined, {
+        every: true,
+        only: true,
+      })
+      expect(await app.hermes.expectReply()).toContain('opalescent-narwhal-4271')
+    })
   })
 
   test('terminal tools: terminal, process_manage', async ({ app }) => {
