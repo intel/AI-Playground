@@ -320,7 +320,10 @@ export async function startHermesTurn(
       now: new Date(),
       contextWindow,
     })
-    input = hermesRunInput(prompt, attachments, turnTools.documentSearch)
+    input = hermesRunInput(prompt, attachments, {
+      documentSearch: turnTools.documentSearch,
+      fileTools: hermesFileTools(config),
+    })
     const created = await hermesFetch(gateway.baseUrl, gateway.key, '/v1/runs', {
       method: 'POST',
       headers: { 'Idempotency-Key': turnId },

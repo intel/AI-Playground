@@ -6,20 +6,33 @@ import {
   type AttachmentsFolder,
 } from '../workspaceAttachments.ts'
 
+/** What a run can do with the Session's documents. */
+export type HermesDocumentAccess = { documentSearch: boolean; fileTools: boolean }
+
 /**
  * The `input` of a Hermes run. Hermes has no sandbox, so a Session's `@/attachments/…` has to
  * name their real folder, and — as on a Pi turn — the Session's documents ride on the message.
+ * Its own file tools reach that folder, so the documents are listed even without `rag`.
  */
 export function hermesRunInput(
   prompt: string,
   attachments: AttachmentsFolder,
-  documentSearch: boolean,
+  access: HermesDocumentAccess,
 ): string {
   const seen = attachmentsSeenBy(attachments, true)
-  const input = [withAttachmentReferences(prompt, seen), documentSearch ? documentsLine(seen) : '']
+  const input = [withAttachmentReferences(prompt, seen), documentsFor(seen, access)]
     .filter(Boolean)
     .join('\n\n')
   return nativeSeparators(input, seen, attachments)
+}
+
+function documentsFor(seen: AttachmentsFolder, access: HermesDocumentAccess): string {
+  if (access.documentSearch && access.fileTools) {
+    return documentsLine(seen, 'search them with the rag tool or read them with your file tools')
+  }
+  if (access.documentSearch) return documentsLine(seen)
+  if (access.fileTools) return documentsLine(seen, 'read them with your file tools')
+  return ''
 }
 
 /**

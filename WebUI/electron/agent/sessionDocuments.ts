@@ -20,10 +20,13 @@ export function sessionDocuments(folder: AttachmentsFolder): string[] {
 }
 
 /** Goes on the user message, never the system prompt, so the cached prompt prefix holds. */
-export function documentsLine(folder: AttachmentsFolder): string {
+export function documentsLine(
+  folder: AttachmentsFolder,
+  howToUse = 'search them with the rag tool',
+): string {
   const documents = sessionDocuments(folder)
   if (documents.length === 0) return ''
-  return `Documents attached to this Session (search them with the rag tool): ${documents.join(', ')}`
+  return `Documents attached to this Session (${howToUse}): ${documents.join(', ')}`
 }
 
 function attachedDocument(folder: AttachmentsFolder, reference: string) {
