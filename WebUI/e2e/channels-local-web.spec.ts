@@ -2,13 +2,13 @@ import { test, expect } from './fixtures'
 import type { AppDriver } from './appDriver'
 import type { Page } from '@playwright/test'
 import { MainPage } from './pages/MainPage'
-import { ChannelsPage } from './pages/ChannelsPage'
 import { AgentLibraryPage } from './pages/AgentLibraryPage'
 import { sessionTabPanel, setRekaToggle } from './pages/uiControls'
 import { skipIfTooHeavy } from './hardware'
 import {
   agentMessages,
   agentRepliesTo,
+  bringUpLanChat as bringUpLocalWebChat,
   answerAgentMessage,
   draftBubbles,
   openLocalWebChat,
@@ -84,27 +84,8 @@ const PAPAYA = 'Reply with the single word PAPAYA.'
 // A desktop-sent prompt whose word the reply echoes, so the repaint is identifiable.
 const DESKTOP_PROMPT = 'Reply with the single word SUNBEAM and nothing else.'
 
-/**
- * Install backends, ensure the channels backend is present (skipping when it isn't
- * offered in this product mode), then set up + start the LAN chat channel and turn the
- * master switch on. Each test launches a fresh app (the electronApp fixture is
- * per-test), so this runs once per test — install is idempotent and the channel config
- * persists across runs.
- */
-async function bringUpLanChat(app: AppDriver, window: Page): Promise<void> {
-  await app.installAllBackends()
-
-  const channelsAvailable = await app.ensureChannelsBackendInstalled()
-  test.skip(!channelsAvailable, 'The Channels backend is not available in this product mode')
-
-  const channelSetup = new ChannelsPage(window)
-  await test.step('Set up the local web chat channel and turn the agent on', async () => {
-    await channelSetup.open()
-    await channelSetup.configureLocalWeb({ port: LOCAL_WEB_PORT, password: LOCAL_WEB_PASSWORD })
-    await channelSetup.finishSetup()
-    await channelSetup.ensureMasterOn()
-  })
-}
+const bringUpLanChat = (app: AppDriver, window: Page) =>
+  bringUpLocalWebChat(app, window, { port: LOCAL_WEB_PORT, password: LOCAL_WEB_PASSWORD })
 
 test.describe('Channels — local web chat', () => {
   test('drives the served chat page end to end', async ({ app, window, electronApp }) => {
