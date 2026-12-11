@@ -746,8 +746,12 @@ export async function startAgentTurn(
           ? replay.images
           : turnAttachments(current.files, prompt, config.modelConfig.supportsVision === true)
               .images
-        const documents =
-          current.documentSearch && !replay ? documentsLine(current.attachments) : ''
+        const documents = replay
+          ? ''
+          : documentsLine(current.attachments, {
+              documentSearch: current.documentSearch,
+              fileTools: false,
+            })
         const text = [note, withUpdate, documents].filter(Boolean).join('\n\n')
         abortController.signal.throwIfAborted()
         await current.session.prompt(text, { images, expandPromptTemplates: !rewound })

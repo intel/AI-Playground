@@ -61,12 +61,11 @@ test.describe('Hermes native tools', { tag: '@hermes' }, () => {
     await app.resolveModelDownloadOrSkip('the embedding model')
     // Found on the first read only when the run named the document's path; a model left to
     // guess still gets there, after failed reads.
-    await app.hermes.toolTurn(
+    await app.hermes.runTurn(
       'Use only the read_file tool to read the document attached to this Session and tell ' +
         'me the secret passphrase of the AI Playground e2e suite.',
-      { read_file: ['read_file'] },
     )
-    await app.hermes.expectEveryCallCompleted(['read_file'])
+    await app.hermes.expectToolsCompleted({ read_file: ['read_file'] }, undefined, { every: true })
     expect(await app.hermes.expectReply()).toContain('opalescent-narwhal-4271')
   })
 

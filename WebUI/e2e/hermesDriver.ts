@@ -164,12 +164,14 @@ export class HermesDriver {
   }
 
   /**
-   * The last turn called each tool group at least once, and every such call completed. `scope`
-   * is where the turn is shown: the open Session by default, or e.g. a Trial Run's log.
+   * The last turn called each tool group at least once, and such a call completed — with
+   * `every`, none failed, so a model that had to retry fails too. `scope` is where the turn is
+   * shown: the open Session by default, or e.g. a Trial Run's log.
    */
   async expectToolsCompleted(
     groups: Record<string, readonly string[]>,
     scope: Page | Locator = this.page,
+    { every = false }: { every?: boolean } = {},
   ): Promise<void> {
     await this.app.main.openLastTurnDetails(scope)
     for (const [what, names] of Object.entries(groups)) {
@@ -178,7 +180,17 @@ export class HermesDriver {
         cards.first(),
         `Hermes should have called ${what} (${names.join(' / ')})`,
       ).toBeVisible()
-      const completed = cards.filter({ has: this.page.getByText('Completed', { exact: true }) })
+      const completedText = this.page.getByText('Completed', { exact: true })
+      if (every) {
+        const failed = cards.filter({ hasNot: completedText })
+        if ((await failed.count()) > 0) {
+          throw new Error(
+            `Every ${what} call should complete; one reported: ${await this.cardText(failed.first())}`,
+          )
+        }
+        continue
+      }
+      const completed = cards.filter({ has: completedText })
       if (
         !(await completed
           .first()
@@ -191,20 +203,6 @@ export class HermesDriver {
         ).toBeGreaterThan(0)
       }
     }
-  }
-
-  /** Every call the last turn made to `names` completed: none had to be retried. */
-  async expectEveryCallCompleted(names: readonly string[]): Promise<void> {
-    await this.app.main.openLastTurnDetails(this.page)
-    const cards = this.app.main.toolCallCards(names, this.page)
-    await expect(cards.first(), `Hermes should have called ${names.join(' / ')}`).toBeVisible()
-    const failed = cards.filter({ hasNot: this.page.getByText('Completed', { exact: true }) })
-    if ((await failed.count()) === 0) return
-    expect(
-      await failed.count(),
-      `every ${names.join(' / ')} call should complete; one reported: ` +
-        (await this.cardText(failed.first())),
-    ).toBe(0)
   }
 
   /** A tool card's text, expanded so its input and output show. */

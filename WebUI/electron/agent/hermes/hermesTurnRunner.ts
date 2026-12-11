@@ -274,11 +274,12 @@ export async function startHermesTurn(
         aipgResults.set(toolName, [...(aipgResults.get(toolName) ?? []), result]),
     })
 
+    const fileTools = hermesFileTools(config)
     await service.prepareRun({
       workspaceDir,
       contextLength: contextWindow,
       ...(hermesId ? { model: hermesId } : {}),
-      fileTools: hermesFileTools(config),
+      fileTools,
       toolSearch: modelConfig.source === 'cloud',
     })
     const starting = {
@@ -322,7 +323,7 @@ export async function startHermesTurn(
     })
     input = hermesRunInput(prompt, attachments, {
       documentSearch: turnTools.documentSearch,
-      fileTools: hermesFileTools(config),
+      fileTools,
     })
     const created = await hermesFetch(gateway.baseUrl, gateway.key, '/v1/runs', {
       method: 'POST',

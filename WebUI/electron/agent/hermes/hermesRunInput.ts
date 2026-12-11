@@ -1,13 +1,10 @@
 import path from 'node:path'
-import { documentsLine } from '../sessionDocuments.ts'
+import { documentsLine, type DocumentAccess } from '../sessionDocuments.ts'
 import {
   attachmentsSeenBy,
   withAttachmentReferences,
   type AttachmentsFolder,
 } from '../workspaceAttachments.ts'
-
-/** What a run can do with the Session's documents. */
-export type HermesDocumentAccess = { documentSearch: boolean; fileTools: boolean }
 
 /**
  * The `input` of a Hermes run. Hermes has no sandbox, so a Session's `@/attachments/…` has to
@@ -17,22 +14,13 @@ export type HermesDocumentAccess = { documentSearch: boolean; fileTools: boolean
 export function hermesRunInput(
   prompt: string,
   attachments: AttachmentsFolder,
-  access: HermesDocumentAccess,
+  access: DocumentAccess,
 ): string {
   const seen = attachmentsSeenBy(attachments, true)
-  const input = [withAttachmentReferences(prompt, seen), documentsFor(seen, access)]
+  const input = [withAttachmentReferences(prompt, seen), documentsLine(seen, access)]
     .filter(Boolean)
     .join('\n\n')
   return nativeSeparators(input, seen, attachments)
-}
-
-function documentsFor(seen: AttachmentsFolder, access: HermesDocumentAccess): string {
-  if (access.documentSearch && access.fileTools) {
-    return documentsLine(seen, 'search them with the rag tool or read them with your file tools')
-  }
-  if (access.documentSearch) return documentsLine(seen)
-  if (access.fileTools) return documentsLine(seen, 'read them with your file tools')
-  return ''
 }
 
 /**

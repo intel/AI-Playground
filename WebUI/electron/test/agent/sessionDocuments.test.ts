@@ -32,7 +32,9 @@ describe('removing a Session document', () => {
       await removeSessionDocument(attachments, saved)
 
       expect(sessionDocuments(attachments)).toEqual(['attachments/notes.md'])
-      expect(documentsLine(attachments)).not.toContain('report.pdf')
+      expect(documentsLine(attachments, { documentSearch: true, fileTools: false })).not.toContain(
+        'report.pdf',
+      )
       expect(fs.existsSync(original)).toBe(true)
     } finally {
       fs.rmSync(original, { force: true })
