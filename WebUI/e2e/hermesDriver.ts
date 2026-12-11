@@ -193,6 +193,20 @@ export class HermesDriver {
     }
   }
 
+  /** Every call the last turn made to `names` completed: none had to be retried. */
+  async expectEveryCallCompleted(names: readonly string[]): Promise<void> {
+    await this.app.main.openLastTurnDetails(this.page)
+    const cards = this.app.main.toolCallCards(names, this.page)
+    await expect(cards.first(), `Hermes should have called ${names.join(' / ')}`).toBeVisible()
+    const failed = cards.filter({ hasNot: this.page.getByText('Completed', { exact: true }) })
+    if ((await failed.count()) === 0) return
+    expect(
+      await failed.count(),
+      `every ${names.join(' / ')} call should complete; one reported: ` +
+        (await this.cardText(failed.first())),
+    ).toBe(0)
+  }
+
   /** A tool card's text, expanded so its input and output show. */
   private async cardText(card: Locator): Promise<string> {
     await card.getByText(/^Tool call - /).click()
