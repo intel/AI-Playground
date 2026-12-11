@@ -25,10 +25,18 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/** Native dependencies and the addon each one is expected to produce. */
+/**
+ * Native dependencies and the addon each one is expected to produce. `napiPrebuild`
+ * is a Node-API binary the package ships itself: it loads under any Electron, so
+ * when it is present there is nothing to fetch.
+ */
 const NATIVE_MODULES = [
   // SQLite store behind the persistent-memory capability (pi-hermes-memory).
-  { name: 'better-sqlite3', binary: path.join('build', 'Release', 'better_sqlite3.node') },
+  {
+    name: 'better-sqlite3',
+    binary: path.join('build', 'Release', 'better_sqlite3.node'),
+    napiPrebuild: path.join('prebuilds', `${process.platform}-${process.arch}.node`),
+  },
 ]
 
 const require = createRequire(import.meta.url)
@@ -46,12 +54,13 @@ if (!existsSync(electronPkg)) {
 }
 const electronVersion = JSON.parse(readFileSync(electronPkg, 'utf8')).version
 
-for (const { name, binary } of NATIVE_MODULES) {
+for (const { name, binary, napiPrebuild } of NATIVE_MODULES) {
   const moduleDir = path.join(modulesDir, name)
   if (!existsSync(moduleDir)) {
     log(`${name} is not installed — skipping.`)
     continue
   }
+  if (napiPrebuild && existsSync(path.join(moduleDir, napiPrebuild))) continue
 
   const binaryPath = path.join(moduleDir, binary)
   // Which Electron the present binary was built for. Without the stamp the

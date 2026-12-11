@@ -55,9 +55,9 @@ export const EMBEDDABLE_PYTHON_URL =
   'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip'
 export const GET_PIP_SCRIPT_URL = 'https://bootstrap.pypa.io/get-pip.py'
 export const SEVEN_ZR_EXE_URL = {
-  win32: 'https://github.com/ip7z/7zip/releases/download/26.01/7zr.exe',
-  darwin: 'https://github.com/ip7z/7zip/releases/download/26.01/7z2601-mac.tar.xz',
-  linux: 'https://github.com/ip7z/7zip/releases/download/26.01/7z2601-linux-x64.tar.xz',
+  win32: 'https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe',
+  darwin: 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac.tar.xz',
+  linux: 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz',
 }
 export const UV_URL = {
   win32: 'https://github.com/astral-sh/uv/releases/download/0.13.5/uv-x86_64-pc-windows-msvc.zip',

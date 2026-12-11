@@ -140,10 +140,11 @@
     "fast-xml-parser": "^5.12.1",
     "minimatch@>=7.0.0": "^11.0.12",
     "@electron/asar": "^4.3.4",
+    "better-sqlite3": "^13.2.0",
     "app-builder-lib": {
       "tar": "^8.1.5"
     },
-    "node-gyp": "https://codeload.github.com/nodejs/node-gyp/tar.gz/fe7b3382766946215fc2603fe5206496b85bb6df",
+    "node-gyp": "^13.2.0",
     "temp": {
       "rimraf": "^6.1.4"
     }

@@ -148,6 +148,7 @@
         "to": "device-service/xpum-2.dll"
       }
     ],
+    "files": ["!**/node_modules/better-sqlite3/prebuilds/{darwin-*,linux*,win32-arm64}.node"],
     "verifyUpdateCodeSignature": false,
     "requestedExecutionLevel": "asInvoker",
     "icon": "app.ico",
@@ -175,6 +176,9 @@
         "target": "deb",
         "arch": ["x64"]
       }
+    ],
+    "files": [
+      "!**/node_modules/better-sqlite3/prebuilds/{darwin-*,linux-arm64,linuxmusl-*,win32-*}.node"
     ],
     "icon": "build/icons/icon.png",
     "artifactName": "AI.Playground-${env.INSTALLER_ID}.${ext}",

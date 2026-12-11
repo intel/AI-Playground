@@ -18,6 +18,7 @@ import {
   type ChatPreset,
   type Preset,
 } from '@/lib/presetSchemas'
+import { phisonPresetHidden } from '@/lib/presetServiceGate'
 
 // Schemas, preset types and the pure variant-application live in
 // `@/lib/presetSchemas` so the Electron main process (artifact runner) can
@@ -447,8 +448,16 @@ export const usePresets = defineStore(
     // Category-based Preset Management
     // ========================================================================
 
-    function getPresetsByCategories(categories: string[], type?: string): Preset[] {
+    function isPresetHidden(preset: Preset): boolean {
       const backendServices = useBackendServices()
+      return phisonPresetHidden(preset, {
+        phisonSsdDetected: backendServices.phisonSsdDetected,
+        services: backendServices.info,
+        disabledBackends: backendServices.userDisabledBackends,
+      })
+    }
+
+    function getPresetsByCategories(categories: string[], type?: string): Preset[] {
       return presets.value
         .filter((preset) => {
           // If type is specified, filter by type
@@ -467,13 +476,7 @@ export const usePresets = defineStore(
             return false
           }
 
-          // Hide Phison presets entirely on systems that do not offer the Phison build.
-          // On capable systems they remain listed (greyed-out until installed + active).
-          if (
-            preset.type === 'chat' &&
-            (preset as ChatPreset).requiresPhison &&
-            !backendServices.phisonSsdDetected
-          ) {
+          if (isPresetHidden(preset)) {
             return false
           }
 
@@ -694,6 +697,7 @@ export const usePresets = defineStore(
       getSettingsForPreset,
       resetSettingsForPreset,
       getPresetsByCategories,
+      isPresetHidden,
       getLastUsedPreset,
       setLastUsedPreset,
       migrateRenamedPresets,

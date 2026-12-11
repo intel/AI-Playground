@@ -62,6 +62,7 @@ export function getAvailableEditWorkflows(isEnabled?: (presetName: string) => bo
     .filter((p: Preset) => {
       if (!(p.type === 'comfy' && p.backend === 'comfyui')) return false
       if (p.toolCategory !== 'edit-images') return false
+      if (presets.isPresetHidden(p)) return false
       // Dev-only override (Settings › Developer): offer only the instant dummy
       // workflows, so a verification run can't wander into a real model.
       if (dummyWorkflowsOnly()) return DEV_PRESET_NAMES.has(p.name)

@@ -1829,6 +1829,15 @@ export class LlamaCppBackendService implements ApiService {
     }
   }
 
+  hasModel(modelRepoId: string): boolean {
+    try {
+      this.resolveModelPath(modelRepoId)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   private resolveModelPath(modelRepoId: string): string {
     // Use the same logic as the Python backend
     const modelBasePath = 'models/LLM/ggufLLM'

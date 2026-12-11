@@ -35,6 +35,7 @@ export function getAvailableWorkflows(isEnabled?: (presetName: string) => boolea
       if (preset.toolCategory !== 'create-images' && preset.toolCategory !== 'create-videos') {
         return false
       }
+      if (presets.isPresetHidden(preset)) return false
       // Dev-only override (Settings › Developer): offer only the instant dummy
       // workflows, so a verification run can't wander into a real model.
       if (dummyWorkflowsOnly()) return DEV_PRESET_NAMES.has(preset.name)

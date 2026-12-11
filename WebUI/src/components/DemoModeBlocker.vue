@@ -8,7 +8,7 @@
       @mousedown.stop.prevent
       @pointerdown.stop.prevent
       tabindex="0"
-      aria-label="Demo mode block overlay"
+      aria-label="Shared Use Mode block overlay"
     ></div>
   </div>
 </template>
