@@ -58,6 +58,13 @@ export type ChatAskBody =
       toolCallId?: string
       summaryMarkdown: string
     }
+  | {
+      kind: 'mcp-server-confirm'
+      conversationKey: string
+      toolCallId?: string
+      title: string
+      summaryMarkdown: string
+    }
   | { kind: 'home-agent-apply'; targetBackend: LlmBackend; changes: ConfigChange[] }
   /** The `.glb` travels as bytes: a workspace file is under no root the window can load. */
   | { kind: 'render-3d-thumbnail'; modelBase64: string }

@@ -4,6 +4,7 @@ import { createMCPClient, type MCPClient } from '@ai-sdk/mcp'
 import { Experimental_StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio'
 import { appLoggerInstance } from '../../observability/logger'
 import { loadMcpServers } from './mcpServers'
+import { buildMcpServerEnvironment } from './mcpEnvironment'
 import { uvPath } from '../install/uvBasedBackends/uv'
 import type {
   McpServerConfig,
@@ -95,14 +96,10 @@ export async function startMcpServer(serverId: string): Promise<McpStatus> {
         let transport: HttpTransportConfig | Experimental_StdioMCPTransport
 
         if ('command' in config) {
-          const mergedEnv = {
-            ...process.env,
-            ...(config.env ?? {}),
-          }
-          const stdioEnv = Object.fromEntries(
-            Object.entries(mergedEnv).filter(
-              (entry): entry is [string, string] => typeof entry[1] === 'string',
-            ),
+          const stdioEnv = buildMcpServerEnvironment(
+            process.env,
+            config.env,
+            config.inheritProcessEnv !== false,
           )
 
           const resolved = resolveStdioCommand(config.command, config.args)
