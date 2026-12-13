@@ -17,6 +17,7 @@ export const useI18N = defineStore('i18n', () => {
     { value: 'ja', name: '日本語' },
     { value: 'ko', name: '영어' },
     { value: 'pl', name: 'język polski' },
+    { value: 'pt-BR', name: 'Português (Brasil)' },
     { value: 'th', name: 'ภาษาไทย' },
     { value: 'tr', name: 'Türkçe' },
     { value: 'vi', name: 'Tiếng Việt' },
