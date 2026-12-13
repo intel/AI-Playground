@@ -4,8 +4,7 @@
 </a>
 
 # AI PLAYGROUND
-<img width="1498" height="699" alt="AI Playground 3.2 — Intel AI PC generative AI suite" src="docs/readme/hero-3.2.png" />
-
+<img width="1280" height="720" alt="aipg3 3-image" src="https://github.com/user-attachments/assets/09af085d-b0b4-42b8-9cfe-f9d61d16c9e3" />
 
 Welcome to AI Playground open source project and AI PC generative AI application suite. This application provides a full suite of generative AI features for chat, image generation, video generation, code assistance, document search, image analysis, and more. Features can run offline on your PC’s Intel® Core™ Ultra with built-in Intel Arc GPU, Intel Arc™ dGPU Series A or B with 8GB+ of vRAM, or NVIDIA RTX GPUs—or you can optionally use Hybrid Cloud mode to run frontier models from providers such as ChatGPT, Claude, Gemini, and Grok while you manage models, cost, and control of your data.
 
