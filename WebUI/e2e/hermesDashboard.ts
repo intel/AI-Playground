@@ -106,7 +106,7 @@ function terminalOutput(page: Page, timeout: number): Promise<void> {
 /**
  * Type a prompt into the dashboard chat's terminal and submit it, as a user at the keyboard does.
  * The terminal runs in screen-reader mode, so the TUI's status line is readable text: keys typed
- * before it says "ready" are lost, and "running…" shows the turn took the prompt.
+ * before it says "ready" are lost, and "running…" or the interrupt hint shows the turn took it.
  */
 export async function sendDashboardPrompt(page: Page, prompt: string): Promise<void> {
   const terminal = page.getByRole('region', { name: 'Chat terminal' })
@@ -117,8 +117,9 @@ export async function sendDashboardPrompt(page: Page, prompt: string): Promise<v
   await terminal.getByRole('textbox', { name: 'Terminal input' }).focus()
   await page.keyboard.type(prompt)
   await page.keyboard.press('Enter')
+  // "running…" lasts only until the first event; the interrupt hint stays for the whole turn.
   await expect(
-    terminal.getByText('running…').last(),
+    terminal.getByText(/running…|Ctrl\+C to interrupt/).last(),
     'the dashboard chat should start a turn on the prompt',
   ).toBeAttached({ timeout: 60_000 })
 }
