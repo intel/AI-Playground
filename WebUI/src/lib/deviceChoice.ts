@@ -10,6 +10,9 @@ type DeviceEntry = { id: string; name?: string; uuid?: string | null; selected?:
  */
 export const OVMS_STT_DEVICE_KEY = 'openvino-backend:stt'
 
+/** The same for the kokoro speech sub-server, which must not follow the LLM onto the GPU. */
+export const OVMS_TTS_DEVICE_KEY = 'openvino-backend:tts'
+
 /**
  * A Session's device resolved against a live device list: the stored id first,
  * then the stable uuid when the id no longer matches (a driver re-enumeration),

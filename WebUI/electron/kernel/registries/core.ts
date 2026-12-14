@@ -29,7 +29,7 @@ import type {
 } from '../ipcRegistries'
 import type { PathsManager } from '../pathsManager'
 import type { DemoModeConfig } from '../demoModeConfig'
-import { OVMS_STT_DEVICE_KEY } from '@/lib/deviceChoice'
+import { OVMS_STT_DEVICE_KEY, OVMS_TTS_DEVICE_KEY } from '@/lib/deviceChoice'
 import type { LocalSettings, ProductMode } from '../localSettings'
 import type { appLoggerInstance } from '../../observability/logger'
 import type {
@@ -1296,9 +1296,10 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
       if (!serviceRegistry) {
         return { success: false, error: 'Service registry not ready' }
       }
-      // The OVMS whisper sub-server keeps its own device list, so its pick is
-      // bag-keyed apart from the OpenVINO service's other devices.
-      const serviceName = key === OVMS_STT_DEVICE_KEY ? 'openvino-backend' : key
+      // The OVMS whisper and kokoro sub-servers keep their own device lists, so
+      // their picks are bag-keyed apart from the OpenVINO service's other devices.
+      const serviceName =
+        key === OVMS_STT_DEVICE_KEY || key === OVMS_TTS_DEVICE_KEY ? 'openvino-backend' : key
       const service = serviceRegistry.getService(serviceName)
       if (!service) {
         return { success: false, error: `Service ${serviceName} not found` }
@@ -1311,7 +1312,7 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
       const apply =
         key === OVMS_STT_DEVICE_KEY
           ? speech.applySttSessionDevice
-          : key === 'openvino-backend'
+          : key === OVMS_TTS_DEVICE_KEY
             ? speech.applySpeechSessionDevice
             : speech.applySessionDevice
       if (typeof apply !== 'function') {

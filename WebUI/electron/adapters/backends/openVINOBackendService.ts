@@ -85,6 +85,7 @@ export class OpenVINOBackendService implements ApiService {
   readonly zipPath: string
   devices: InferenceDevice[] = [{ id: 'AUTO', name: 'Auto select device', selected: true }]
   sttDevices: InferenceDevice[] = [{ id: 'AUTO', name: 'Auto select device', selected: true }]
+  ttsDevices: InferenceDevice[] = [{ id: 'AUTO', name: 'Auto select device', selected: true }]
 
   // Health endpoint
   healthEndpointUrl: string
@@ -126,10 +127,12 @@ export class OpenVINOBackendService implements ApiService {
   private currentImageDeviceId: string | null = null
   /** Session device for image-gen runs; the LLM override is deliberately separate. */
   private imageDeviceOverride: DeviceChoice | null = null
-  /** Session device the next LLM/embedding/speech launch uses; null = machine selection. */
+  /** Session device the next LLM/embedding launch uses; null = machine selection. */
   private deviceOverride: DeviceChoice | null = null
   /** Session device for the whisper sub-server's own list; null = machine selection. */
   private sttDeviceOverride: DeviceChoice | null = null
+  /** Session device for the kokoro sub-server's own list; null = machine selection. */
+  private ttsDeviceOverride: DeviceChoice | null = null
   /** Devices the running sub-servers were launched with; a change relaunches them. */
   private currentLlmDeviceId: string | null = null
   private currentEmbeddingDeviceId: string | null = null
@@ -911,7 +914,7 @@ export class OpenVINOBackendService implements ApiService {
     })
   }
 
-  /** The device the next LLM/embedding/speech launch uses (Session override or machine). */
+  /** The device the next LLM/embedding launch uses (Session override or machine). */
   private effectiveDeviceId(): string {
     return resolveSessionDevice(this.devices, this.deviceOverride ?? undefined)?.id || 'AUTO'
   }
@@ -919,6 +922,11 @@ export class OpenVINOBackendService implements ApiService {
   /** The device the whisper sub-server launches on (Session override or machine). */
   private effectiveSttDeviceId(): string {
     return resolveSessionDevice(this.sttDevices, this.sttDeviceOverride ?? undefined)?.id || 'AUTO'
+  }
+
+  /** The device the kokoro sub-server launches on (Session override or machine). */
+  private effectiveTtsDeviceId(): string {
+    return resolveSessionDevice(this.ttsDevices, this.ttsDeviceOverride ?? undefined)?.id || 'AUTO'
   }
 
   /** The device the next image-gen launch uses (Session override or machine). */
@@ -1038,11 +1046,10 @@ export class OpenVINOBackendService implements ApiService {
   /**
    * Apply a Session's device to the kokoro speech sub-server: remembered for its
    * next launch, and bounced now when it is already running on a different device.
-   * The LLM/embedding servers relaunch through their own readiness compares.
    */
   async applySpeechSessionDevice(device?: DeviceChoice): Promise<void> {
-    this.deviceOverride = device ?? null
-    const next = this.effectiveDeviceId()
+    this.ttsDeviceOverride = device ?? null
+    const next = this.effectiveTtsDeviceId()
     if (
       this.ovmsSpeechProcess?.isReady &&
       this.currentSpeechModel &&
@@ -1061,6 +1068,7 @@ export class OpenVINOBackendService implements ApiService {
       this.appLogger.info('OpenVINO not set up, using default devices', this.name)
       this.devices = defaultDevices
       this.sttDevices = [...defaultDevices]
+      this.ttsDevices = [...defaultDevices]
       this.updateStatus()
       return
     }
@@ -1091,6 +1099,7 @@ export class OpenVINOBackendService implements ApiService {
       // Fallback to default device on error
       this.devices = defaultDevices
       this.sttDevices = [...defaultDevices]
+      this.ttsDevices = [...defaultDevices]
     }
     this.updateStatus()
   }
@@ -1368,6 +1377,13 @@ export class OpenVINOBackendService implements ApiService {
       this.settings.lastSelectedDevicePerBackend[`${this.name}:stt`],
     )
 
+    // TTS devices: priority NPU > CPU > GPU > AUTO. Kokoro is small enough for the NPU or CPU,
+    // and on the GPU it competes with the LLM for memory it does not need.
+    this.ttsDevices = selectByPriority(
+      baseDevices.map((d) => ({ ...d })),
+      ['NPU', 'CPU', 'GPU'],
+    )
+
     this.appLogger.info(
       `Available LLM devices: ${JSON.stringify(this.devices, null, 2)}`,
       this.name,
@@ -1391,6 +1407,7 @@ export class OpenVINOBackendService implements ApiService {
       isRequired: this.isRequired,
       devices: this.devices,
       sttDevices: this.sttDevices,
+      ttsDevices: this.ttsDevices,
       errorDetails: this.lastStartupErrorDetails,
       installedVersion: this.cachedInstalledVersion,
       ovmsMtpArmed: this.ovmsMtpArmed,
@@ -1401,6 +1418,11 @@ export class OpenVINOBackendService implements ApiService {
   /** The running LLM server's command line, or null when none is running. */
   llmServerArgs(): string[] | null {
     return this.ovmsLlmProcess ? this.currentLlmServerArgs : null
+  }
+
+  /** The device the running LLM server was launched on. */
+  llmServerDevice(): string | null {
+    return this.ovmsLlmProcess ? (this.currentLlmDeviceId ?? '') : null
   }
 
   setStatus(status: BackendStatus) {
@@ -2032,7 +2054,7 @@ export class OpenVINOBackendService implements ApiService {
    */
   async startSpeechServer(modelName: string): Promise<void> {
     try {
-      const selectedDevice = this.effectiveDeviceId()
+      const selectedDevice = this.effectiveTtsDeviceId()
       this.appLogger.info(`Starting speech server for model: ${modelName}`, this.name)
 
       if (
@@ -2700,7 +2722,7 @@ export class OpenVINOBackendService implements ApiService {
 
   private async startOvmsSpeechServer(modelRepoId: string): Promise<OvmsServerProcess> {
     try {
-      const selectedDevice = this.effectiveDeviceId()
+      const selectedDevice = this.effectiveTtsDeviceId()
       const port = await getPort({ port: portNumbers(29400, 29499) })
       // Validate model path exists
       this.resolveSpeechModelPath(modelRepoId)

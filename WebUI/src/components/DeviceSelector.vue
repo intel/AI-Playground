@@ -22,6 +22,8 @@ const props = defineProps<{
   modelValue?: string
   // Read the OpenVINO service's whisper (STT) device list instead of its LLM one.
   sttList?: boolean
+  // Read the OpenVINO service's kokoro (TTS) device list instead of its LLM one.
+  ttsList?: boolean
   // A leading non-device choice (e.g. "same as the session"): shown as an item and
   // reported through `unpin`, never as a device pick.
   unpinnedItem?: { id: string; label: string }
@@ -47,7 +49,11 @@ const serviceInfo = computed(() =>
   backendServices?.info?.find((bs) => bs.serviceName === props.backend),
 )
 const devices = computed(() =>
-  props.sttList ? (serviceInfo.value?.sttDevices ?? []) : (serviceInfo.value?.devices ?? []),
+  props.sttList
+    ? (serviceInfo.value?.sttDevices ?? [])
+    : props.ttsList
+      ? (serviceInfo.value?.ttsDevices ?? [])
+      : (serviceInfo.value?.devices ?? []),
 )
 const visibleDevices = computed(() => {
   const prefixes = props.allowedDevicePrefixes

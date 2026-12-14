@@ -85,7 +85,12 @@ import {
 } from '@/lib/llmBackendChoices'
 import { modelSupportsThinkingToggle as supportsThinkingToggleFor } from '@/lib/llmModelChoices'
 import { sessionIdOfChatKey } from '@/lib/sessionChat'
-import { coerceDeviceMap, OVMS_STT_DEVICE_KEY, resolveSessionDevice } from '@/lib/deviceChoice'
+import {
+  coerceDeviceMap,
+  OVMS_STT_DEVICE_KEY,
+  OVMS_TTS_DEVICE_KEY,
+  resolveSessionDevice,
+} from '@/lib/deviceChoice'
 import {
   getStoredPreferredDevice,
   hydrateStoredPreferredDevice,
@@ -490,7 +495,7 @@ export const useTextInference = defineStore(
 
     /**
      * The Session's own inference devices, keyed by backend service name (the
-     * whisper sub-list under `OVMS_STT_DEVICE_KEY`). Absent entries inherit the
+     * whisper and kokoro sub-lists under `OVMS_STT_DEVICE_KEY` / `OVMS_TTS_DEVICE_KEY`). Absent entries inherit the
      * machine selection, which stays what a new Session starts with.
      */
     const sessionDevices = ref<Record<string, DeviceChoice>>({})
@@ -517,6 +522,16 @@ export const useTextInference = defineStore(
       const device = resolveSessionDevice(
         info?.sttDevices ?? [],
         sessionDevices.value[OVMS_STT_DEVICE_KEY],
+      )
+      return device?.id
+    }
+
+    /** The same for the OpenVINO kokoro sub-list. */
+    function sessionTtsDeviceDisplayId(): string | undefined {
+      const info = backendServices.info.find((s) => s.serviceName === 'openvino-backend')
+      const device = resolveSessionDevice(
+        info?.ttsDevices ?? [],
+        sessionDevices.value[OVMS_TTS_DEVICE_KEY],
       )
       return device?.id
     }
@@ -2570,6 +2585,7 @@ export const useTextInference = defineStore(
       sessionDeviceChoice,
       sessionDeviceDisplayId,
       sessionSttDeviceDisplayId,
+      sessionTtsDeviceDisplayId,
       readinessDeviceChoice,
 
       // Thinking toggle support

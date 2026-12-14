@@ -10,7 +10,7 @@ import { useSpeechToText } from '@/assets/js/store/speechToText'
 import { backendToService, useTextInference } from '@/assets/js/store/textInference'
 import { useTextToSpeech } from '@/assets/js/store/textToSpeech'
 import { deviceMatchesAllowedPrefixes, useWorkflowDevices } from '@/assets/js/workflowDevices'
-import { OVMS_STT_DEVICE_KEY, resolveSessionDevice } from '@/lib/deviceChoice'
+import { OVMS_STT_DEVICE_KEY, OVMS_TTS_DEVICE_KEY, resolveSessionDevice } from '@/lib/deviceChoice'
 
 export type PromptBarDeviceTarget = {
   /** Which settings tab owns the pick — the chat one carries extra switch gates. */
@@ -105,17 +105,16 @@ export function usePromptBarDevice(getPreset: () => Preset | null) {
 
     if (preset.ttsPreset) {
       if (textToSpeech.selectedEngine === 'external') return undefined
-      const service =
-        textToSpeech.selectedEngine === 'kokoro' ? 'openvino-backend' : 'qwen3-tts-backend'
-      const info = infoOf(service)
-      if (textToSpeech.selectedEngine === 'qwen3' && !info?.isSetUp) return undefined
-      const devices = info?.devices ?? []
+      const kokoro = textToSpeech.selectedEngine === 'kokoro'
+      const info = infoOf(kokoro ? 'openvino-backend' : 'qwen3-tts-backend')
+      if (!kokoro && !info?.isSetUp) return undefined
+      const key = kokoro ? OVMS_TTS_DEVICE_KEY : 'qwen3-tts-backend'
+      const devices = (kokoro ? info?.ttsDevices : info?.devices) ?? []
       return {
         kind: 'speech',
         devices,
-        current: resolveSessionDevice(devices, textInference.sessionDeviceChoice(service)),
-        pick: (device) =>
-          textInference.setSessionDevice(service, { id: device.id, uuid: device.uuid }),
+        current: resolveSessionDevice(devices, textInference.sessionDeviceChoice(key)),
+        pick: (device) => textInference.setSessionDevice(key, { id: device.id, uuid: device.uuid }),
       }
     }
 
