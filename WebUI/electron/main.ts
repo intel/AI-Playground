@@ -148,6 +148,7 @@ import type { PushChannelName } from '@/types/ipcChannels'
 import { registerInvokeHandlers, registerSendHandlers } from './kernel/ipcRegistries'
 import { typedSend } from './kernel/typedIpc'
 import { bindRendererWorkReset, createCloseCoordinator } from './kernel/closeCoordinator'
+import { createRendererCrashRecovery } from './kernel/rendererCrashRecovery'
 import {
   askWindowToClose,
   handleCloseAnswer,
@@ -370,7 +371,7 @@ import {
   upsertTimelineMessages,
 } from './session/sessionTimeline'
 import { saveChatTranscript } from './session/sessionChatTurn'
-import { setAppMediaPathResolver } from './agent/piCustomTools'
+import { rejectPendingToolCalls, setAppMediaPathResolver } from './agent/piCustomTools'
 import {
   readSelectedPreset,
   readSessionSettings,
@@ -734,6 +735,42 @@ const closeCoordinator = createCloseCoordinator({
   minimizeWindow: () => {
     if (win && !win.isDestroyed()) win.minimize()
   },
+})
+
+function settleRendererRequests(reason: string): void {
+  rejectAllMediaRequests(reason)
+  rejectAllChatAsks(reason)
+  rejectAllPermissionPrompts(reason)
+  rejectPendingToolCalls(reason)
+  clearRendererWaits()
+  setRendererWorkAndPublish([])
+  setWindowComponentHolds([])
+}
+
+function reloadWindow(): void {
+  if (win && !win.isDestroyed()) win.webContents.reload()
+}
+
+async function askAfterRepeatedCrash(reason: string): Promise<void> {
+  const { response } = await dialog.showMessageBox({
+    type: 'error',
+    title: 'AI Playground — Renderer Crashed',
+    message: 'The application window crashed again shortly after it was reloaded.',
+    detail: `Reason: ${reason}\n\nCheck logs for details:\n${appLogger.pathToLogFiles}`,
+    buttons: ['Reload', 'Quit'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  })
+  if (response === 0) reloadWindow()
+  else void closeCoordinator.requestClose()
+}
+
+const rendererCrashRecovery = createRendererCrashRecovery({
+  now: Date.now,
+  settleRendererRequests,
+  reload: reloadWindow,
+  ask: (reason) => void askAfterRepeatedCrash(reason),
 })
 
 function cloudProviderKeyPath(providerId: string): string {
@@ -1204,13 +1241,11 @@ async function createWindow() {
       'electron-backend',
       true,
     )
-    dialog.showErrorBox(
-      'AI Playground — Renderer Crashed',
-      `The application window has crashed unexpectedly.\n\n` +
-        `Reason: ${details.reason}\n` +
-        `Exit code: ${details.exitCode}\n\n` +
-        `Check logs for details:\n${appLogger.pathToLogFiles}`,
-    )
+    if (quitCause) return
+    const action = rendererCrashRecovery.onRendererGone(details.reason)
+    if (action === 'reload') {
+      appLogger.warn('reloading the crashed app window', 'electron-backend', true)
+    }
   })
 
   win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
@@ -1560,6 +1595,18 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => {
   win = null
   quitApp()
+})
+
+// A GPU-process crash often takes the renderer with it; log every helper that dies.
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason === 'clean-exit') return
+  const name = details.name ? ` name=${details.name}` : ''
+  const service = details.serviceName ? ` service=${details.serviceName}` : ''
+  appLogger.error(
+    `child-process-gone: type=${details.type} reason=${details.reason} exitCode=${details.exitCode}${name}${service}`,
+    'electron-backend',
+    true,
+  )
 })
 
 app.on('activate', () => {
