@@ -81,7 +81,7 @@ export function generatedMediaOf(part: unknown): GeneratedMedia | undefined {
 }
 
 /** The Artifacts a web capture result carries; a game workspace yields none. */
-const SCREENSHOT_TOOL_NAMES = new Set(['browser', 'webScreenshot'])
+const SCREENSHOT_TOOL_NAMES = new Set(['browser', 'webScreenshot', 'web_save_image'])
 
 export function screenshotMediaOf(part: unknown): AgentMediaItem[] {
   if (shapeOf(part).state !== 'output-available') return []
