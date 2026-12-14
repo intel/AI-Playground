@@ -53,14 +53,20 @@ export function guideProfile(): GuideProfile {
 
 /** "Click New Session from Session Panel", and let its switch to Assistant land. */
 export async function startGuideSession(app: AppDriver): Promise<void> {
-  await test.step('Click New Session in the Session Panel', async () => {
-    await app.shell.ensureSettingsClosed()
-    await app.shell.startNewSession()
-    await expect(app.main.assistantResponses).toHaveCount(0)
-    await expect(app.main.activePresetIndicator(HARNESS_CHAT_PRESET)).toBeVisible({
-      timeout: 30_000,
-    })
+  await app.shell.ensureSettingsClosed()
+  await app.shell.startNewSession()
+  await expect(app.main.assistantResponses).toHaveCount(0)
+  await expect(app.main.activePresetIndicator(HARNESS_CHAT_PRESET)).toBeVisible({
+    timeout: 30_000,
   })
+}
+
+/** The guide's Inferencing settings, as a step title. */
+export function inferencingTitle(inferencing: GuideInferencing): string {
+  return (
+    `llama.cpp, ${inferencing.model}, Arc GPU, ${inferencing.contextSize} context, ` +
+    `${inferencing.maxTokens} output tokens`
+  )
 }
 
 /**
@@ -73,22 +79,20 @@ export async function setGuideInferencing(
   inferencing: GuideInferencing,
   panel?: Locator,
 ): Promise<number> {
-  return test.step(`Inferencing: llama.cpp, ${inferencing.model}, Arc GPU`, async () => {
-    const offered = await app.settings.availableBackends(panel)
-    if (offered.length > 0) {
-      expect(offered, 'the guide runs on llama.cpp').toContain(LLAMACPP.label)
-      await app.settings.selectBackend(LLAMACPP.label, panel)
-    }
-    await app.settings.selectModel(inferencing.model, panel)
-    if (!(await app.settings.selectDeviceContaining('Arc', panel))) {
-      test.info().annotations.push({ type: 'device', description: 'no Arc GPU; default device' })
-    }
-    expect(await app.settings.setContextSize(inferencing.contextSize, panel)).toBe(true)
-    const context = await app.settings.contextSize(panel)
-    test.info().annotations.push({ type: 'context-size', description: String(context) })
-    await app.settings.setMaxTokens(inferencing.maxTokens, panel)
-    return context
-  })
+  const offered = await app.settings.availableBackends(panel)
+  if (offered.length > 0) {
+    expect(offered, 'the guide runs on llama.cpp').toContain(LLAMACPP.label)
+    await app.settings.selectBackend(LLAMACPP.label, panel)
+  }
+  await app.settings.selectModel(inferencing.model, panel)
+  if (!(await app.settings.selectDeviceContaining('Arc', panel))) {
+    test.info().annotations.push({ type: 'device', description: 'no Arc GPU; default device' })
+  }
+  expect(await app.settings.setContextSize(inferencing.contextSize, panel)).toBe(true)
+  const context = await app.settings.contextSize(panel)
+  test.info().annotations.push({ type: 'context-size', description: String(context) })
+  await app.settings.setMaxTokens(inferencing.maxTokens, panel)
+  return context
 }
 
 /** Every file under `dir` (recursively) whose extension is one of `extensions`. */

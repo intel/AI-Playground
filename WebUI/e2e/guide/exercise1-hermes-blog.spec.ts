@@ -12,7 +12,13 @@ import {
   openedUrls,
   sendDashboardPrompt,
 } from '../hermesDashboard'
-import { filesIn, guideProfile, setGuideInferencing, startGuideSession } from './guideProfile'
+import {
+  filesIn,
+  guideProfile,
+  inferencingTitle,
+  setGuideInferencing,
+  startGuideSession,
+} from './guideProfile'
 
 // Exercise 1 of the Getting Started guide: Hermes builds a blog page from a prompt sent in AI
 // Playground, then a prompt typed in the Hermes dashboard adds a title image made with the
@@ -92,46 +98,50 @@ test.describe('Getting Started — Exercise 1: AI blog post via Hermes', { tag: 
   }) => {
     test.setTimeout(150 * 60_000)
     const profile = guideProfile()
+    const image = profile.imagePreset
 
-    await app.installAllBackends()
-    await app.hermes.ensureInstalled()
-    await captureOpenedUrls(electronApp)
-    await captureOpenedPaths(electronApp)
+    await test.step('Setup: install the backends and Hermes Agent', async () => {
+      await app.installAllBackends()
+      await app.hermes.ensureInstalled()
+      await captureOpenedUrls(electronApp)
+      await captureOpenedPaths(electronApp)
+    })
 
-    await startGuideSession(app)
+    await test.step('1a. Click New Session in the Session Panel', () => startGuideSession(app))
 
-    await test.step('Inferencing tab', async () => {
+    await test.step(`1b-i. Inferencing tab: ${inferencingTitle(profile.hermes)}`, async () => {
       await app.resetPresetDefaults()
       const context = await setGuideInferencing(app, profile.hermes)
       expect(context, 'Hermes needs a 64k window').toBeGreaterThanOrEqual(HERMES_MIN_CONTEXT)
     })
 
-    await test.step(`Attributes tab: only ${profile.imagePreset} in Media Tools, Hermes harness`, async () => {
+    await test.step(`1b-ii-1. Attributes tab: turn off every Media Tool but ${image}`, async () => {
       await app.settings.open('Attributes')
-      expect(await app.tools.useOnlyWorkflows([profile.imagePreset])).toBe(true)
-      await app.hermes.harness.select('Hermes Agent')
+      expect(await app.tools.useOnlyWorkflows([image])).toBe(true)
     })
 
-    await test.step('Open Hermes, on its Chat', async () => {
+    await test.step('1b-ii-2. Attributes tab: select Hermes as the Harness', () =>
+      app.hermes.harness.select('Hermes Agent'))
+
+    await test.step('1b-ii-2/3. Click Open Hermes: its window opens on Chat', async () => {
       const dashboard = await openHermes(app, electronApp)
       await dashboard.close()
     })
 
-    await test.step('Prompt the blog post in the Viewport and wait for it', async () => {
+    await test.step('1c/1e. Viewport: prompt the tech blog page and wait until it is done', async () => {
       await app.settings.close()
       await app.hermes.runTurn(BLOG_PROMPT, BLOG_TIMEOUT)
     })
 
     const workspace = fs.realpathSync(await app.hermes.workspaceDir())
-    let page = ''
 
-    await test.step('Review: the Workspace folder from the Prompt Toolbar holds the page', async () => {
+    await test.step('1f. Review: the Workspace folder from the Prompt Toolbar holds a local webpage', async () => {
       await app.main.openWorkspaceFolder()
       await expect.poll(async () => (await openedPaths(electronApp)).length).toBeGreaterThan(0)
       const opened = (await openedPaths(electronApp)).at(-1)!
       expect(fs.realpathSync(opened), 'the toolbar should open the Workspace').toBe(workspace)
 
-      page = newestPage(workspace) ?? ''
+      const page = newestPage(workspace) ?? ''
       expect(page, `Hermes should have written a webpage into ${workspace}`).not.toBe('')
       const html = fs.readFileSync(page, 'utf8')
       expect
@@ -142,18 +152,28 @@ test.describe('Getting Started — Exercise 1: AI blog post via Hermes', { tag: 
       }
     })
 
-    await test.step('Ask for a title image in the Hermes dashboard', async () => {
-      const imagesBefore = new Set(filesIn(workspace, IMAGES))
-      const shownBefore = await app.main.generatedImages.count()
-      const dashboard = await openHermes(app, electronApp)
-      try {
-        expect(dashboard.url(), 'Open Hermes should load the current Session').toContain('resume=')
-        const turnEnd = nextDashboardTurnEnd(electronApp, TITLE_IMAGE_TIMEOUT)
-        turnEnd.catch(() => {})
-        await sendDashboardPrompt(dashboard, titleImagePrompt(profile.imagePreset))
+    const imagesBefore = new Set(filesIn(workspace, IMAGES))
+    const shownBefore = await app.main.generatedImages.count()
+    let dashboard: Page | undefined
+    try {
+      const turnEnd =
+        await test.step(`2a. Hermes: prompt a 16:9 title image made with ${image}`, async () => {
+          dashboard = await openHermes(app, electronApp)
+          expect(dashboard.url(), 'Open Hermes should load the current Session').toContain(
+            'resume=',
+          )
+          const turnEnd = nextDashboardTurnEnd(electronApp, TITLE_IMAGE_TIMEOUT)
+          turnEnd.catch(() => {})
+          await sendDashboardPrompt(dashboard, titleImagePrompt(image))
+          return turnEnd
+        })
+
+      await test.step('2b. Wait: the Hermes turn finishes', async () => {
         const end = await turnEnd
         expect(end.outcome, 'the dashboard turn should complete').toBe('completed')
+      })
 
+      await test.step('2c. Review: the webpage in the Workspace shows the new title image', async () => {
         const hasNewTitleImage = () => {
           const titled = newestPage(workspace)
           if (!titled) return false
@@ -173,10 +193,12 @@ test.describe('Getting Started — Exercise 1: AI blog post via Hermes', { tag: 
               (await keepWorkspaceEvidence(workspace, imagesBefore)),
           )
         }
-      } finally {
-        await dashboard.close()
-      }
+      })
+    } finally {
+      await dashboard?.close()
+    }
 
+    await test.step('2b. AI Playground shows the image the Hermes turn generated', async () => {
       await app.settings.close()
       await expect
         .poll(() => app.main.generatedImages.count(), {
