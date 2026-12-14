@@ -44,12 +44,12 @@ export class AgentModePage {
   }
 
   /**
-   * The error banner AgentMode.vue renders when the turn itself failed (a dead
+   * The line TurnFailureLine.vue renders when the turn itself failed (a dead
    * backend, a session that could not start) — distinct from the agent reporting
    * in prose that something went wrong.
    */
   get turnError(): Locator {
-    return this.page.locator('div.text-destructive').filter({ hasText: /\S/ })
+    return this.page.getByRole('status').filter({ hasText: /^Generation failed/ })
   }
 
   /** Throw with the banner's text if the turn ended in an error. */
