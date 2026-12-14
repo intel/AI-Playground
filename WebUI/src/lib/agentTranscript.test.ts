@@ -231,6 +231,15 @@ describe('screenshotMediaOf', () => {
     })
   })
 
+  it('reads the Artifact a saved Page Image result carries', () => {
+    const part = {
+      ...tool('web_save_image', 'output-available'),
+      output: piResult({ items: [shot] }),
+    }
+    expect(screenshotMediaOf(part)).toEqual([shot])
+    expect(screenshotToolArtifacts(part, [])).toHaveLength(1)
+  })
+
   it('has no Artifact for a game-session website screenshot, which carries no items', () => {
     expect(screenshotMediaOf(webScreenshotPart(piResult({ items: [] })))).toEqual([])
     expect(screenshotMediaOf(webScreenshotPart(piResult(undefined)))).toEqual([])
