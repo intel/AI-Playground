@@ -9,6 +9,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { getKernelEventWindow } from '../kernel/kernelBus'
+import { remotePeerCount } from '../kernel/rendererSinks'
 import { typedSend } from '../kernel/typedIpc'
 import type { PermissionsPromptBody, PermissionsPromptResponse } from '@/types/permissionsIpc'
 
@@ -109,7 +110,9 @@ export function handlePermissionsPromptResponse(payload: PermissionsPromptRespon
   }
 }
 
+/** The window's page is gone; a prompt stays while a remote renderer, which also shows it, can answer. */
 export function rejectAllPermissionPrompts(reason: string): void {
+  if (remotePeerCount() > 0) return
   for (const entry of pending.values()) {
     entry.reject(new Error(reason))
   }

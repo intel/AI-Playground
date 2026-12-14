@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getKernelEventWindow } from '../kernel/kernelBus'
+import { drivenByRemotePeer } from '../kernel/rendererSinks'
 import { typedSend } from '../kernel/typedIpc'
 import { whileRendererAnswers } from '../kernel/userWait'
 import type { ChatAnswerPayload, ChatAskBody, ChatAskPhase } from '@/types/chatRequests'
@@ -13,6 +14,7 @@ import type { ChatAnswerPayload, ChatAskBody, ChatAskPhase } from '@/types/chatR
  */
 
 type PendingRequest = {
+  conversationKey?: string
   resolve: (result: unknown) => void
   reject: (error: Error) => void
   onPhase?: (phase: ChatAskPhase) => void
@@ -57,6 +59,7 @@ function ask<T>(
     }
     options.abortSignal?.addEventListener('abort', onAbort, { once: true })
     pending.set(requestId, {
+      conversationKey: options.conversationKey,
       resolve: (result) => {
         options.abortSignal?.removeEventListener('abort', onAbort)
         ;(resolve as (value: unknown) => void)(result)
@@ -109,10 +112,13 @@ export function isDeclinedDownload(error: unknown): boolean {
   return (error as Partial<DeclinedDownloadError> | null)?.declinedDownload === true
 }
 
-/** Settles every outstanding question — the renderer that was asked is gone. */
+/** Settles every question the window's page was asked; it is gone. A remote renderer's stay. */
 export function rejectAllChatAsks(reason: string): void {
-  for (const entry of pending.values()) entry.reject(new Error(reason))
-  pending.clear()
+  for (const [requestId, entry] of [...pending]) {
+    if (drivenByRemotePeer([entry.conversationKey])) continue
+    pending.delete(requestId)
+    entry.reject(new Error(reason))
+  }
 }
 
 // Test seam.

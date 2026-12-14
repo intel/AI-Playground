@@ -331,16 +331,17 @@ describe('restart through the close coordinator', () => {
 })
 
 describe('bindRendererWorkReset', () => {
-  it("clears the window's report when the webContents is destroyed", () => {
-    const listeners = new Map<string, () => void>()
-    const webContents = {
-      once: (event: 'destroyed', listener: () => void) => {
+  it.each(['destroyed', 'render-process-gone'])(
+    "clears the window's report when the page is gone (%s)",
+    (gone) => {
+      const listeners = new Map<string, () => void>()
+      const listen = (event: string, listener: () => void) => {
         listeners.set(event, listener)
-      },
-    }
-    const setWork = vi.fn()
-    bindRendererWorkReset(webContents, setWork)
-    listeners.get('destroyed')?.()
-    expect(setWork).toHaveBeenCalledWith([])
-  })
+      }
+      const setWork = vi.fn()
+      bindRendererWorkReset({ on: listen, once: listen }, setWork)
+      listeners.get(gone)?.()
+      expect(setWork).toHaveBeenCalledWith([])
+    },
+  )
 })

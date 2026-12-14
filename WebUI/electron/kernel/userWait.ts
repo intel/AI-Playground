@@ -8,6 +8,7 @@
 // renderer request is outstanding, preferring the member that holds the place.
 
 import type { PauseReason } from '@/types/kernelEvents'
+import { drivenByRemotePeer } from './rendererSinks'
 
 /** What this module needs from the Turn Queue; the orchestrator registers it as it loads. */
 export type UserWaitQueue = {
@@ -125,10 +126,13 @@ export function setAwaitingUser(
   else rendererWaits.delete(conversationKey)
 }
 
-/** The window that showed the cards is gone; none of them can be answered any more. */
+/** The window's page that showed the cards is gone; a remote renderer's cards stay open. */
 export function clearRendererWaits(): void {
-  for (const open of rendererWaits.values()) for (const answered of open) answered()
-  rendererWaits.clear()
+  for (const [conversationKey, open] of [...rendererWaits]) {
+    if (drivenByRemotePeer([conversationKey])) continue
+    for (const answered of open) answered()
+    rendererWaits.delete(conversationKey)
+  }
 }
 
 // Test seam.

@@ -128,7 +128,7 @@ export type CoreDeps = {
   getServiceRegistry: () => ApiServiceRegistryImpl | null
   getLangchainChild: () => UtilityProcess | null
   getDemoProfile: () => DemoProfile | null
-  takeCrashRecoveryNotice: () => string | null
+  takeCrashRecoveryNotice: () => boolean
   demoModeConfig: DemoModeConfig
   setDemoProfile: (profile: DemoProfile | null) => void
   settings: LocalSettings

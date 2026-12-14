@@ -21,6 +21,7 @@ const {
   chatAsksPending,
   isDeclinedDownload,
 } = await import('../../chat/chatAsk')
+const { noteWorkOwner, resetRendererSinksForTest } = await import('../../kernel/rendererSinks')
 
 function lastRequestId(): string {
   return sent[sent.length - 1].payload.requestId
@@ -31,6 +32,7 @@ describe('chatAsk', () => {
     sent.length = 0
     currentWindow = win
     resetChatAskForTest()
+    resetRendererSinksForTest()
   })
 
   it('resolves with the renderer answer and reports phases along the way', async () => {
@@ -114,5 +116,22 @@ describe('chatAsk', () => {
     await expect(first).rejects.toThrow('window closed')
     await expect(second).rejects.toThrow('window closed')
     expect(chatAsksPending()).toBe(0)
+  })
+
+  it("leaves a remote renderer's questions open when the window's page is gone", async () => {
+    noteWorkOwner(['thin-client-turn'], 'peer-1')
+    const windowAsk = askRenderer(
+      { kind: 'speech-transcribe', audioBase64: 'QQ==' },
+      { conversationKey: 'window-turn' },
+    )
+    void askRenderer(
+      { kind: 'speech-transcribe', audioBase64: 'QQ==' },
+      { conversationKey: 'thin-client-turn' },
+    )
+
+    rejectAllChatAsks('The app window crashed')
+
+    await expect(windowAsk).rejects.toThrow('The app window crashed')
+    expect(chatAsksPending()).toBe(1)
   })
 })

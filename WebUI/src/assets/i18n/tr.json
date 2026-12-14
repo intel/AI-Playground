@@ -1646,5 +1646,5 @@
   "SESSIONS_BUG_REPORT_EXCLUDES": "Ekler, Oturum Çalışma Alanı, oluşturulan medya ve bağlı klasörler hiçbir zaman eklenmez.",
   "SESSIONS_BUG_REPORT_SAVED": "Hata Raporu kaydedildi.",
   "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Klasörde göster",
-  "WINDOW_CRASH_RECOVERED": "Uygulama penceresi çöktü ve yeniden yüklendi. Devam eden turlar sürüyor. Neden: {reason}"
+  "WINDOW_CRASH_RECOVERED": "Uygulama penceresi çöktü ve yeniden yüklendi. Devam eden turlar sürüyor."
 }

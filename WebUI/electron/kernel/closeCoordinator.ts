@@ -92,8 +92,12 @@ export function createCloseCoordinator(deps: CloseCoordinatorDeps) {
 
 /** A crashed renderer must not leave its In-flight Work report standing (every close would ask). */
 export function bindRendererWorkReset(
-  webContents: { once: (event: 'destroyed', listener: () => void) => void },
+  webContents: {
+    on: (event: 'render-process-gone', listener: () => void) => void
+    once: (event: 'destroyed', listener: () => void) => void
+  },
   setWork: (work: InFlightWorkItem[]) => void,
 ): void {
+  webContents.on('render-process-gone', () => setWork([]))
   webContents.once('destroyed', () => setWork([]))
 }

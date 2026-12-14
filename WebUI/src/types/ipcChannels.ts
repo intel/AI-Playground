@@ -1379,12 +1379,12 @@ export const CHANNELS = {
     args: [] as const,
     result: null as unknown as ModeType | null,
   },
-  /** Why this window was last reloaded after its page crashed, once; null otherwise. */
+  /** Whether this window was reloaded after its page crashed, once; main has logged why. */
   takeCrashRecoveryNotice: {
     kind: 'invoke',
     owner: 'main',
     args: [] as const,
-    result: null as unknown as string | null,
+    result: null as unknown as boolean,
   },
   /** Demo-mode flags and profile. */
   getDemoModeSettings: {

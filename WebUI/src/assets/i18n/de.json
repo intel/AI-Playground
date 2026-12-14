@@ -1646,5 +1646,5 @@
   "SESSIONS_BUG_REPORT_EXCLUDES": "Anhänge, der Session-Arbeitsbereich, generierte Medien und eingebundene Ordner werden niemals einbezogen.",
   "SESSIONS_BUG_REPORT_SAVED": "Bug Report gespeichert.",
   "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Im Ordner anzeigen",
-  "WINDOW_CRASH_RECOVERED": "Das App-Fenster ist abgestürzt und wurde neu geladen. Laufende Durchläufe werden fortgesetzt. Grund: {reason}"
+  "WINDOW_CRASH_RECOVERED": "Das App-Fenster ist abgestürzt und wurde neu geladen. Laufende Durchläufe werden fortgesetzt."
 }

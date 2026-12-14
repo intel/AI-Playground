@@ -84,12 +84,21 @@ function hold(id: string, push: HeldPush): void {
   held.set(id, { pushes: [push], timer: setTimeout(() => releaseHeld(id), HELD_PUSH_MS) })
 }
 
-function ownerOf(channel: string, payload: unknown): RendererActor {
-  for (const key of pushWorkKeys(channel, payload)) {
-    const owner = workOwners.get(key)
+function ownerOfKeys(keys: readonly (string | undefined)[]): RendererActor {
+  for (const key of keys) {
+    const owner = key ? workOwners.get(key) : undefined
     if (owner) return owner
   }
   return 'window'
+}
+
+function ownerOf(channel: string, payload: unknown): RendererActor {
+  return ownerOfKeys(pushWorkKeys(channel, payload))
+}
+
+/** A remote renderer drives the work these ids name, so it outlives the window's page. */
+export function drivenByRemotePeer(keys: readonly (string | undefined)[]): boolean {
+  return ownerOfKeys(keys) !== 'window'
 }
 
 /** Deliver a push to this app's window and, per its route, to connected remote renderers. */

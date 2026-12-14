@@ -4,17 +4,32 @@ import {
   createRendererCrashRecovery,
 } from '../../kernel/rendererCrashRecovery'
 
-function recovery(start = 1_000_000) {
-  let now = start
+const RELOAD = 0
+const QUIT = 1
+
+function recovery(answer = RELOAD) {
+  let now = 1_000_000
+  let answerDialog: () => void = () => {}
   const deps = {
     now: () => now,
-    settleRendererRequests: vi.fn(),
+    settleWindowPage: vi.fn(),
     reload: vi.fn(),
-    ask: vi.fn(),
+    quit: vi.fn(),
+    logPath: '/logs',
+    showMessageBox: vi.fn(
+      () =>
+        new Promise<{ response: number }>(
+          (resolve) => (answerDialog = () => resolve({ response: answer })),
+        ),
+    ),
   }
   return {
     deps,
     advance: (ms: number) => (now += ms),
+    answer: async () => {
+      answerDialog()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    },
     ...createRendererCrashRecovery(deps),
   }
 }
@@ -25,10 +40,10 @@ describe('renderer crash recovery', () => {
 
     expect(onRendererGone('crashed')).toBe('reload')
 
-    expect(deps.settleRendererRequests).toHaveBeenCalledWith('The app window crashed')
+    expect(deps.settleWindowPage).toHaveBeenCalledWith('The app window crashed')
     expect(deps.reload).toHaveBeenCalledTimes(1)
-    expect(deps.ask).not.toHaveBeenCalled()
-    expect(deps.settleRendererRequests.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(deps.showMessageBox).not.toHaveBeenCalled()
+    expect(deps.settleWindowPage.mock.invocationCallOrder[0]).toBeLessThan(
       deps.reload.mock.invocationCallOrder[0],
     )
   })
@@ -41,11 +56,11 @@ describe('renderer crash recovery', () => {
     expect(onRendererGone('oom')).toBe('ask')
 
     expect(deps.reload).toHaveBeenCalledTimes(1)
-    expect(deps.ask).toHaveBeenCalledWith('oom')
-    expect(deps.settleRendererRequests).toHaveBeenCalledTimes(2)
+    expect(deps.showMessageBox).toHaveBeenCalledTimes(1)
+    expect(deps.settleWindowPage).toHaveBeenCalledTimes(2)
   })
 
-  it('reloads again once the last automatic reload is long enough ago', () => {
+  it('reloads again once the last reload is long enough ago', () => {
     const { deps, advance, onRendererGone } = recovery()
     onRendererGone('crashed')
     advance(CRASH_RELOAD_WINDOW_MS)
@@ -54,38 +69,58 @@ describe('renderer crash recovery', () => {
     expect(deps.reload).toHaveBeenCalledTimes(2)
   })
 
-  it('measures the loop from the last automatic reload, not from the last crash', () => {
-    const { deps, advance, onRendererGone } = recovery()
+  it('counts a reload the user chose, so a crash right after it asks again', async () => {
+    const { deps, advance, answer, onRendererGone } = recovery(RELOAD)
     onRendererGone('crashed')
     advance(CRASH_RELOAD_WINDOW_MS / 2)
-    expect(onRendererGone('crashed')).toBe('ask')
+    onRendererGone('crashed')
+    advance(CRASH_RELOAD_WINDOW_MS / 2)
+    await answer()
+    expect(deps.reload).toHaveBeenCalledTimes(2)
+
     advance(CRASH_RELOAD_WINDOW_MS / 2)
 
-    expect(onRendererGone('crashed')).toBe('reload')
-    expect(deps.reload).toHaveBeenCalledTimes(2)
+    expect(onRendererGone('crashed')).toBe('ask')
   })
 
-  it('hands the reloaded page the crash reason once', () => {
-    const { onRendererGone, takeReloadNotice } = recovery()
-    expect(takeReloadNotice()).toBeNull()
+  it('never reloads on its own a page that cannot start', () => {
+    const { deps, onRendererGone } = recovery()
+
+    expect(onRendererGone('launch-failed')).toBe('ask')
+    expect(deps.reload).not.toHaveBeenCalled()
+    expect(deps.showMessageBox).toHaveBeenCalledTimes(1)
+  })
+
+  it('quits when the user answers Quit', async () => {
+    const { deps, answer, onRendererGone } = recovery(QUIT)
+    onRendererGone('integrity-failure')
+
+    await answer()
+
+    expect(deps.quit).toHaveBeenCalledTimes(1)
+    expect(deps.reload).not.toHaveBeenCalled()
+  })
+
+  it('shows one question at a time', () => {
+    const { deps, onRendererGone } = recovery()
+    onRendererGone('launch-failed')
+    onRendererGone('launch-failed')
+
+    expect(deps.showMessageBox).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells the reloaded page once, and only after a reload', async () => {
+    const { answer, onRendererGone, takeCrashRecoveryNotice } = recovery(RELOAD)
+    expect(takeCrashRecoveryNotice()).toBe(false)
 
     onRendererGone('oom')
+    expect(takeCrashRecoveryNotice()).toBe(true)
+    expect(takeCrashRecoveryNotice()).toBe(false)
 
-    expect(takeReloadNotice()).toBe('oom')
-    expect(takeReloadNotice()).toBeNull()
-  })
-
-  it('gives a notice for a reload the user chose, but none while only asking', () => {
-    const { deps, onRendererGone, reloadChosen, takeReloadNotice } = recovery()
     onRendererGone('crashed')
-    takeReloadNotice()
-    onRendererGone('crashed')
-    expect(takeReloadNotice()).toBeNull()
-
-    reloadChosen('crashed')
-
-    expect(deps.reload).toHaveBeenCalledTimes(2)
-    expect(takeReloadNotice()).toBe('crashed')
+    expect(takeCrashRecoveryNotice()).toBe(false)
+    await answer()
+    expect(takeCrashRecoveryNotice()).toBe(true)
   })
 
   it('leaves a renderer that exited cleanly alone', () => {
@@ -93,8 +128,8 @@ describe('renderer crash recovery', () => {
 
     expect(onRendererGone('clean-exit')).toBe('ignore')
 
-    expect(deps.settleRendererRequests).not.toHaveBeenCalled()
+    expect(deps.settleWindowPage).not.toHaveBeenCalled()
     expect(deps.reload).not.toHaveBeenCalled()
-    expect(deps.ask).not.toHaveBeenCalled()
+    expect(deps.showMessageBox).not.toHaveBeenCalled()
   })
 })

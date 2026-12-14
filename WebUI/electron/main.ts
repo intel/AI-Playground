@@ -148,10 +148,7 @@ import type { PushChannelName } from '@/types/ipcChannels'
 import { registerInvokeHandlers, registerSendHandlers } from './kernel/ipcRegistries'
 import { typedSend } from './kernel/typedIpc'
 import { bindRendererWorkReset, createCloseCoordinator } from './kernel/closeCoordinator'
-import {
-  createRendererCrashRecovery,
-  type RendererGoneReason,
-} from './kernel/rendererCrashRecovery'
+import { createRendererCrashRecovery } from './kernel/rendererCrashRecovery'
 import {
   askWindowToClose,
   handleCloseAnswer,
@@ -202,7 +199,7 @@ import {
   startEmbeddingServer,
 } from './rag/embeddingServer.ts'
 import { ingestDocument, retrieveChunks } from './rag/langchainCalls.ts'
-import { handleChatAnswer, rejectAllChatAsks } from './chat/chatAsk.ts'
+import { handleChatAnswer } from './chat/chatAsk.ts'
 import type { ArtifactMissingModel } from '@/types/mediaRequests'
 import type { IpcOkWith } from '@/types/ipcChannels'
 import type { DeviceChoice } from '@/lib/deviceChoice'
@@ -244,17 +241,10 @@ import {
 import { piAgentCallsActive } from './agent/piCallTiming'
 import { freeMemoryAndUnloadModels } from './artifact/comfyClient'
 import { getPresetCatalog } from './artifact/catalog'
-import {
-  handleMediaResponse,
-  rejectAllMediaRequests,
-  requestRenderer,
-} from './artifact/rendererBridge'
-import {
-  handlePermissionsPromptResponse,
-  rejectAllPermissionPrompts,
-  type CancellableError,
-} from './permissions/promptAdapter'
-import { clearRendererWaits, setAwaitingUser } from './kernel/userWait'
+import { handleMediaResponse, requestRenderer } from './artifact/rendererBridge'
+import { handlePermissionsPromptResponse, type CancellableError } from './permissions/promptAdapter'
+import { setAwaitingUser } from './kernel/userWait'
+import { settleWindowPageRequests } from './kernel/windowPage'
 import {
   replyDeliveryInFlight,
   setNotificationChannel,
@@ -374,7 +364,7 @@ import {
   upsertTimelineMessages,
 } from './session/sessionTimeline'
 import { saveChatTranscript } from './session/sessionChatTurn'
-import { rejectPendingToolCalls, setAppMediaPathResolver } from './agent/piCustomTools'
+import { setAppMediaPathResolver } from './agent/piCustomTools'
 import {
   readSelectedPreset,
   readSessionSettings,
@@ -740,40 +730,18 @@ const closeCoordinator = createCloseCoordinator({
   },
 })
 
-function settleRendererRequests(reason: string): void {
-  rejectAllMediaRequests(reason)
-  rejectAllChatAsks(reason)
-  rejectAllPermissionPrompts(reason)
-  rejectPendingToolCalls(reason)
-  clearRendererWaits()
-  setRendererWorkAndPublish([])
-  setWindowComponentHolds([])
-}
-
-function reloadWindow(): void {
-  if (win && !win.isDestroyed()) win.webContents.reload()
-}
-
-async function askAfterRepeatedCrash(reason: RendererGoneReason): Promise<void> {
-  const { response } = await dialog.showMessageBox({
-    type: 'error',
-    title: 'AI Playground — Renderer Crashed',
-    message: 'The application window crashed again shortly after it was reloaded.',
-    detail: `Reason: ${reason}\n\nCheck logs for details:\n${appLogger.pathToLogFiles}`,
-    buttons: ['Reload', 'Quit'],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true,
-  })
-  if (response === 0) rendererCrashRecovery.reloadChosen(reason)
-  else void closeCoordinator.requestClose()
-}
-
 const rendererCrashRecovery = createRendererCrashRecovery({
   now: Date.now,
-  settleRendererRequests,
-  reload: reloadWindow,
-  ask: (reason) => void askAfterRepeatedCrash(reason),
+  settleWindowPage: settleWindowPageRequests,
+  reload: () => {
+    if (win && !win.isDestroyed()) win.webContents.reload()
+  },
+  showMessageBox: (options) =>
+    win && !win.isDestroyed()
+      ? dialog.showMessageBox(win, options)
+      : dialog.showMessageBox(options),
+  quit: () => void closeCoordinator.requestClose(),
+  logPath: appLogger.pathToLogFiles,
 })
 
 function cloudProviderKeyPath(providerId: string): string {
@@ -1142,24 +1110,15 @@ async function createWindow() {
   setKernelEventWindow(win)
   bindRendererWorkReset(win.webContents, setRendererWorkAndPublish)
   bindRendererWorkReset(win.webContents, () => setWindowComponentHolds([]))
-  // The renderer that was asked a media request cannot answer from a new
-  // window; settle its pendings so waiters fail instead of hanging. The same
-  // holds for a chat tool execution the old renderer was told to run. Artifact
-  // work is main-owned: cancel it here and again on destroyed so a crashed
-  // renderer cannot leave an invisible queue draining.
-  rejectAllMediaRequests('The app window was replaced')
-  rejectAllChatAsks('The app window was replaced')
+  // The old page cannot answer from a new window. Artifact work is main-owned: cancel it
+  // here and again on destroyed so no invisible queue keeps draining.
+  settleWindowPageRequests('The app window was replaced')
   channelsKernel.windowPort.reset('The app window was replaced')
   // A reload or a crashed renderer keeps this window but loses the page that was answering.
   win.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument)
       channelsKernel.windowPort.reset('The app window reloaded')
   })
-  win.webContents.on('render-process-gone', () =>
-    channelsKernel.windowPort.reset('The app window crashed'),
-  )
-  rejectAllPermissionPrompts('The app window was replaced')
-  clearRendererWaits()
   cancelAllArtifactRuns('The app window was replaced')
   win.webContents.once('destroyed', () => {
     cancelAllArtifactRuns('The app window was replaced')
@@ -1244,6 +1203,7 @@ async function createWindow() {
       'electron-backend',
       true,
     )
+    channelsKernel.windowPort.reset('The app window crashed')
     if (quitCause) return
     const action = rendererCrashRecovery.onRendererGone(details.reason)
     if (action === 'reload') {
@@ -2096,7 +2056,7 @@ function initEventHandle() {
     getServiceRegistry: () => serviceRegistry,
     getLangchainChild: () => langchainChild,
     getDemoProfile: () => demoProfile,
-    takeCrashRecoveryNotice: () => rendererCrashRecovery.takeReloadNotice(),
+    takeCrashRecoveryNotice: () => rendererCrashRecovery.takeCrashRecoveryNotice(),
     demoModeConfig,
     setDemoProfile: (profile) => {
       demoProfile = profile

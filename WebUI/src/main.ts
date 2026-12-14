@@ -226,16 +226,16 @@ i18n.init().then(() => {
   app.config.globalProperties.languages = languages
   app.provide('languages', languages)
   app.mount('#app')
-  void window.electronAPI.takeCrashRecoveryNotice().then((reason) => {
-    if (!reason) return
+  void window.electronAPI.takeCrashRecoveryNotice().then((reloaded) => {
+    if (!reloaded) return
     errors.report(
       createAppError({
-        category: 'unknown',
-        code: 'app/window-crash-recovered',
+        category: 'window',
+        code: 'window/crash-recovered',
         severity: 'warning',
         surface: 'toast',
-        userMessage: languages.WINDOW_CRASH_RECOVERED.replace('{reason}', reason),
-        technicalMessage: `The app window was reloaded after its page crashed (${reason}).`,
+        userMessage: languages.WINDOW_CRASH_RECOVERED,
+        technicalMessage: 'The app window was reloaded after its page crashed.',
       }),
     )
   })
