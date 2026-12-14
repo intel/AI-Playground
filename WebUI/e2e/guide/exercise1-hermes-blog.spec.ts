@@ -17,6 +17,7 @@ import {
   guideProfile,
   inferencingTitle,
   setGuideInferencing,
+  guideStep,
   startGuideSession,
 } from './guideProfile'
 
@@ -94,70 +95,92 @@ async function keepWorkspaceEvidence(
 test.describe('Getting Started — Exercise 1: AI blog post via Hermes', { tag: '@guide' }, () => {
   test('Hermes builds a local blog page, then titles it with an image asked for in its dashboard', async ({
     app,
+    window,
     electronApp,
   }) => {
     test.setTimeout(150 * 60_000)
     const profile = guideProfile()
     const image = profile.imagePreset
 
-    await test.step('Setup: install the backends and Hermes Agent', async () => {
+    await guideStep(window, 'Setup: install the backends and Hermes Agent', async () => {
       await app.installAllBackends()
       await app.hermes.ensureInstalled()
       await captureOpenedUrls(electronApp)
       await captureOpenedPaths(electronApp)
     })
 
-    await test.step('1a. Click New Session in the Session Panel', () => startGuideSession(app))
+    await guideStep(window, '1a. Click New Session in the Session Panel', () =>
+      startGuideSession(app),
+    )
 
-    await test.step(`1b-i. Inferencing tab: ${inferencingTitle(profile.hermes)}`, async () => {
-      await app.resetPresetDefaults()
-      const context = await setGuideInferencing(app, profile.hermes)
-      expect(context, 'Hermes needs a 64k window').toBeGreaterThanOrEqual(HERMES_MIN_CONTEXT)
-    })
+    await guideStep(
+      window,
+      `1b-i. Inferencing tab: ${inferencingTitle(profile.hermes)}`,
+      async () => {
+        await app.resetPresetDefaults()
+        const context = await setGuideInferencing(app, profile.hermes)
+        expect(context, 'Hermes needs a 64k window').toBeGreaterThanOrEqual(HERMES_MIN_CONTEXT)
+      },
+    )
 
-    await test.step(`1b-ii-1. Attributes tab: turn off every Media Tool but ${image}`, async () => {
-      await app.settings.open('Attributes')
-      expect(await app.tools.useOnlyWorkflows([image])).toBe(true)
-    })
+    await guideStep(
+      window,
+      `1b-ii-1. Attributes tab: turn off every Media Tool but ${image}`,
+      async () => {
+        await app.settings.open('Attributes')
+        expect(await app.tools.useOnlyWorkflows([image])).toBe(true)
+      },
+    )
 
-    await test.step('1b-ii-2. Attributes tab: select Hermes as the Harness', () =>
-      app.hermes.harness.select('Hermes Agent'))
+    await guideStep(window, '1b-ii-2. Attributes tab: select Hermes as the Harness', () =>
+      app.hermes.harness.select('Hermes Agent'),
+    )
 
-    await test.step('1b-ii-2/3. Click Open Hermes: its window opens on Chat', async () => {
+    await guideStep(window, '1b-ii-2/3. Click Open Hermes: its window opens on Chat', async () => {
       const dashboard = await openHermes(app, electronApp)
       await dashboard.close()
     })
 
-    await test.step('1c/1e. Viewport: prompt the tech blog page and wait until it is done', async () => {
-      await app.settings.close()
-      await app.hermes.runTurn(BLOG_PROMPT, BLOG_TIMEOUT)
-    })
+    await guideStep(
+      window,
+      '1c/1e. Viewport: prompt the tech blog page and wait until it is done',
+      async () => {
+        await app.settings.close()
+        await app.hermes.runTurn(BLOG_PROMPT, BLOG_TIMEOUT)
+      },
+    )
 
     const workspace = fs.realpathSync(await app.hermes.workspaceDir())
 
-    await test.step('1f. Review: the Workspace folder from the Prompt Toolbar holds a local webpage', async () => {
-      await app.main.openWorkspaceFolder()
-      await expect.poll(async () => (await openedPaths(electronApp)).length).toBeGreaterThan(0)
-      const opened = (await openedPaths(electronApp)).at(-1)!
-      expect(fs.realpathSync(opened), 'the toolbar should open the Workspace').toBe(workspace)
+    await guideStep(
+      window,
+      '1f. Review: the Workspace folder from the Prompt Toolbar holds a local webpage',
+      async () => {
+        await app.main.openWorkspaceFolder()
+        await expect.poll(async () => (await openedPaths(electronApp)).length).toBeGreaterThan(0)
+        const opened = (await openedPaths(electronApp)).at(-1)!
+        expect(fs.realpathSync(opened), 'the toolbar should open the Workspace').toBe(workspace)
 
-      const page = newestPage(workspace) ?? ''
-      expect(page, `Hermes should have written a webpage into ${workspace}`).not.toBe('')
-      const html = fs.readFileSync(page, 'utf8')
-      expect
-        .soft(html, 'the page should cite its sources')
-        .toMatch(/<a\b[^>]*\bhref\s*=\s*["']https?:/i)
-      for (const src of imageSources(html).filter((s) => !s.startsWith('data:'))) {
-        expect.soft(src, 'the page should be entirely local').not.toMatch(/^(https?:)?\/\//i)
-      }
-    })
+        const page = newestPage(workspace) ?? ''
+        expect(page, `Hermes should have written a webpage into ${workspace}`).not.toBe('')
+        const html = fs.readFileSync(page, 'utf8')
+        expect
+          .soft(html, 'the page should cite its sources')
+          .toMatch(/<a\b[^>]*\bhref\s*=\s*["']https?:/i)
+        for (const src of imageSources(html).filter((s) => !s.startsWith('data:'))) {
+          expect.soft(src, 'the page should be entirely local').not.toMatch(/^(https?:)?\/\//i)
+        }
+      },
+    )
 
     const imagesBefore = new Set(filesIn(workspace, IMAGES))
     const shownBefore = await app.main.generatedImages.count()
     let dashboard: Page | undefined
     try {
-      const turnEnd =
-        await test.step(`2a. Hermes: prompt a 16:9 title image made with ${image}`, async () => {
+      const turnEnd = await guideStep(
+        window,
+        `2a. Hermes: prompt a 16:9 title image made with ${image}`,
+        async () => {
           dashboard = await openHermes(app, electronApp)
           expect(dashboard.url(), 'Open Hermes should load the current Session').toContain(
             'resume=',
@@ -166,46 +189,55 @@ test.describe('Getting Started — Exercise 1: AI blog post via Hermes', { tag: 
           turnEnd.catch(() => {})
           await sendDashboardPrompt(dashboard, titleImagePrompt(image))
           return turnEnd
-        })
+        },
+      )
 
-      await test.step('2b. Wait: the Hermes turn finishes', async () => {
+      await guideStep(window, '2b. Wait: the Hermes turn finishes', async () => {
         const end = await turnEnd
         expect(end.outcome, 'the dashboard turn should complete').toBe('completed')
       })
 
-      await test.step('2c. Review: the webpage in the Workspace shows the new title image', async () => {
-        const hasNewTitleImage = () => {
-          const titled = newestPage(workspace)
-          if (!titled) return false
-          const dir = path.dirname(titled)
-          return imageSources(fs.readFileSync(titled, 'utf8')).some((src) => {
-            const file = path.resolve(dir, decodeURI(src.split(/[?#]/)[0]))
-            return fs.existsSync(file) && !imagesBefore.has(file)
-          })
-        }
-        try {
-          await expect
-            .poll(hasNewTitleImage, { timeout: AFTER_TURN_GRACE, intervals: [5_000] })
-            .toBe(true)
-        } catch {
-          throw new Error(
-            'the blog page should show a newly generated title image\n' +
-              (await keepWorkspaceEvidence(workspace, imagesBefore)),
-          )
-        }
-      })
+      await guideStep(
+        window,
+        '2c. Review: the webpage in the Workspace shows the new title image',
+        async () => {
+          const hasNewTitleImage = () => {
+            const titled = newestPage(workspace)
+            if (!titled) return false
+            const dir = path.dirname(titled)
+            return imageSources(fs.readFileSync(titled, 'utf8')).some((src) => {
+              const file = path.resolve(dir, decodeURI(src.split(/[?#]/)[0]))
+              return fs.existsSync(file) && !imagesBefore.has(file)
+            })
+          }
+          try {
+            await expect
+              .poll(hasNewTitleImage, { timeout: AFTER_TURN_GRACE, intervals: [5_000] })
+              .toBe(true)
+          } catch {
+            throw new Error(
+              'the blog page should show a newly generated title image\n' +
+                (await keepWorkspaceEvidence(workspace, imagesBefore)),
+            )
+          }
+        },
+      )
     } finally {
       await dashboard?.close()
     }
 
-    await test.step('2b. AI Playground shows the image the Hermes turn generated', async () => {
-      await app.settings.close()
-      await expect
-        .poll(() => app.main.generatedImages.count(), {
-          message: 'the dashboard turn should show its image in AI Playground too',
-          timeout: MIRROR_TIMEOUT,
-        })
-        .toBeGreaterThan(shownBefore)
-    })
+    await guideStep(
+      window,
+      '2b. AI Playground shows the image the Hermes turn generated',
+      async () => {
+        await app.settings.close()
+        await expect
+          .poll(() => app.main.generatedImages.count(), {
+            message: 'the dashboard turn should show its image in AI Playground too',
+            timeout: MIRROR_TIMEOUT,
+          })
+          .toBeGreaterThan(shownBefore)
+      },
+    )
   })
 })

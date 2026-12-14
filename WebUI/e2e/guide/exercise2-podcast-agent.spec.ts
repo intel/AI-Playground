@@ -6,6 +6,7 @@ import {
   GUIDE_MODEL,
   inferencingTitle,
   setGuideInferencing,
+  guideStep,
   startGuideSession,
 } from './guideProfile'
 
@@ -46,55 +47,73 @@ test.describe('Getting Started — Exercise 2: remote news podcast agent', { tag
 
     // "Generate an audio file" needs a speech engine, which installAllBackends leaves out. Its
     // wizard visit switches Channels off, so it comes before the Channel is brought up.
-    await test.step('Setup: install the backends and a speech engine', async () => {
+    await guideStep(window, 'Setup: install the backends and a speech engine', async () => {
       await app.installAllBackends()
       await app.ensureSpeechBackendsInstalled()
     })
 
-    await test.step('1. Channel pre-work: turn on Channels and set up LAN chat (for Telegram/Slack)', async () => {
-      await bringUpLanChat(app, window, { port: LOCAL_WEB_PORT, password: LOCAL_WEB_PASSWORD })
-      await app.shell.ensureSettingsClosed()
-    })
+    await guideStep(
+      window,
+      '1. Channel pre-work: turn on Channels and set up LAN chat (for Telegram/Slack)',
+      async () => {
+        await bringUpLanChat(app, window, { port: LOCAL_WEB_PORT, password: LOCAL_WEB_PASSWORD })
+        await app.shell.ensureSettingsClosed()
+      },
+    )
 
-    await test.step(`2a/2b/2c. Agent Maker: new Agent "${AGENT}" with the guide's four Steps`, async () => {
-      await app.ensureAgentBoxMode()
-      await app.library.openOrCreateAgent(AGENT, STEPS)
-    })
+    await guideStep(
+      window,
+      `2a/2b/2c. Agent Maker: new Agent "${AGENT}" with the guide's four Steps`,
+      async () => {
+        await app.ensureAgentBoxMode()
+        await app.library.openOrCreateAgent(AGENT, STEPS)
+      },
+    )
 
-    await test.step(`2b-i. Agent's Inferencing tab: ${inferencingTitle(GUIDE_MODEL)}`, async () => {
-      await app.library.showTab('Inferencing')
-      await setGuideInferencing(app, GUIDE_MODEL, app.library.tabPanel('Inferencing'))
-    })
+    await guideStep(
+      window,
+      `2b-i. Agent's Inferencing tab: ${inferencingTitle(GUIDE_MODEL)}`,
+      async () => {
+        await app.library.showTab('Inferencing')
+        await setGuideInferencing(app, GUIDE_MODEL, app.library.tabPanel('Inferencing'))
+      },
+    )
 
-    await test.step('2. Save the Agent and close the Agent Maker', async () => {
+    await guideStep(window, '2. Save the Agent and close the Agent Maker', async () => {
       await app.library.save()
       await app.library.close()
     })
 
-    const page = await test.step('Open the LAN chat page, standing in for the phone', () =>
-      openLocalWebChat(electronApp, BASE_URL, LOCAL_WEB_PASSWORD))
+    const page = await guideStep(window, 'Open the LAN chat page, standing in for the phone', () =>
+      openLocalWebChat(electronApp, BASE_URL, LOCAL_WEB_PASSWORD),
+    )
     try {
-      await test.step('3/3a. Run Session: New Session in the Session Panel, in Assistant mode', () =>
-        startGuideSession(app))
+      await guideStep(
+        window,
+        '3/3a. Run Session: New Session in the Session Panel, in Assistant mode',
+        () => startGuideSession(app),
+      )
 
-      await test.step(`3b. Prompt Toolbar: select the "${AGENT}" Agent`, async () => {
+      await guideStep(window, `3b. Prompt Toolbar: select the "${AGENT}" Agent`, async () => {
         expect(await app.main.pickAgent(AGENT), `"${AGENT}" should be in the picker`).toBe(true)
       })
 
-      await test.step('3c. Prompt Toolbar: turn on Channels', () =>
-        app.shell.makeOpenSessionReachable())
+      await guideStep(window, '3c. Prompt Toolbar: turn on Channels', () =>
+        app.shell.makeOpenSessionReachable(),
+      )
 
-      await test.step('3d. Optional prompt: the kinds of tech news wanted', () =>
-        app.main.promptInput.fill(FOCUS))
+      await guideStep(window, '3d. Optional prompt: the kinds of tech news wanted', () =>
+        app.main.promptInput.fill(FOCUS),
+      )
 
       const audioBefore = await lanAudio(page).count()
-      await test.step('3e/4. Click Run Agent and wait until the run is done', async () => {
+      await guideStep(window, '3e/4. Click Run Agent and wait until the run is done', async () => {
         await app.main.runAgentButton.click()
         await app.waitForAgenticMediaTurn(RUN_TIMEOUT)
         await app.agent.assertNoTurnError()
       })
 
-      await test.step('4. The audio podcast arrives on the Channel', async () => {
+      await guideStep(window, '4. The audio podcast arrives on the Channel', async () => {
         await expect(
           lanAudio(page).nth(audioBefore),
           'the Agent should send its spoken podcast to the Channel',
@@ -105,12 +124,12 @@ test.describe('Getting Started — Exercise 2: remote news podcast agent', { tag
     }
 
     const schedules = new SessionSchedulesPage(window)
-    await test.step('5. Schedule: add a daily Schedule for the Agent', async () => {
+    await guideStep(window, '5. Schedule: add a daily Schedule for the Agent', async () => {
       await schedules.add(AGENT, 1, 'days')
       await expect(schedules.panel).toContainText('Every 1 days')
     })
 
     // A daily Schedule left in the e2e profile would fire in a later run.
-    await test.step('Cleanup: remove the Schedule', () => schedules.remove(AGENT))
+    await guideStep(window, 'Cleanup: remove the Schedule', () => schedules.remove(AGENT))
   })
 })

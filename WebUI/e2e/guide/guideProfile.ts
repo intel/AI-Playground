@@ -1,6 +1,6 @@
 import fs from 'fs'
 import path from 'path'
-import { type Locator, test, expect } from '@playwright/test'
+import { type Locator, type Page, test, expect } from '@playwright/test'
 import type { AppDriver } from '../appDriver'
 import { LLAMACPP } from '../chatBackend'
 import { onSmallGpu } from '../hardware'
@@ -49,6 +49,33 @@ export function guideProfile(): GuideProfile {
     description: `${profile.name}: ${profile.hermes.model} on Hermes, ${profile.imagePreset}, ${profile.editPreset}`,
   })
   return profile
+}
+
+/**
+ * A guide step, ending with a screenshot of every open window of the app, attached to the step,
+ * whether it passed or not: a trace of an Electron app shows no UI.
+ */
+export async function guideStep<T>(
+  window: Page,
+  title: string,
+  body: () => Promise<T>,
+): Promise<T> {
+  return test.step(title, async () => {
+    try {
+      return await body()
+    } finally {
+      const open = window
+        .context()
+        .pages()
+        .filter((page) => !page.isClosed())
+      for (const [index, page] of open.entries()) {
+        const shot = await page.screenshot().catch(() => undefined)
+        if (!shot) continue
+        const name = open.length > 1 ? `${title} (window ${index + 1})` : title
+        await test.info().attach(name, { body: shot, contentType: 'image/png' })
+      }
+    }
+  })
 }
 
 /** "Click New Session from Session Panel", and let its switch to Assistant land. */
