@@ -103,6 +103,49 @@ function terminalOutput(page: Page, timeout: number): Promise<void> {
   })
 }
 
+export type DashboardTurnEnd = { outcome: string; endedAt?: string }
+
+/**
+ * Resolves with the next dashboard turn's `turn-summary`, which main logs to stdout when the turn
+ * ends. Call it before sending the prompt; the TUI's status line is no reliable end signal, since
+ * its scrollback keeps every earlier status.
+ */
+export function nextDashboardTurnEnd(
+  electronApp: ElectronApplication,
+  timeout: number,
+): Promise<DashboardTurnEnd> {
+  const stdout = electronApp.process().stdout
+  if (!stdout) return Promise.reject(new Error('The app process has no stdout to read'))
+  return new Promise((resolve, reject) => {
+    let pending = ''
+    const settle = (error?: Error, end?: DashboardTurnEnd) => {
+      clearTimeout(timer)
+      stdout.off('data', onData)
+      if (error) reject(error)
+      else resolve(end!)
+    }
+    const timer = setTimeout(
+      () => settle(new Error(`No dashboard turn ended within ${timeout / 60_000} min`)),
+      timeout,
+    )
+    const onData = (chunk: Buffer) => {
+      const lines = (pending + chunk.toString()).split('\n')
+      pending = lines.pop() ?? ''
+      for (const line of lines) {
+        const json = line.match(/\[turn-summary\]: (\{.*\})/)?.[1]
+        if (!json) continue
+        try {
+          const summary = JSON.parse(json) as DashboardTurnEnd & { origin?: string }
+          if (summary.origin === 'dashboard') settle(undefined, summary)
+        } catch {
+          // a summary split across a log line we cannot parse; the next one still counts
+        }
+      }
+    }
+    stdout.on('data', onData)
+  })
+}
+
 /**
  * Type a prompt into the dashboard chat's terminal and submit it, as a user at the keyboard does.
  * The terminal runs in screen-reader mode, so the TUI's status line is readable text: keys typed

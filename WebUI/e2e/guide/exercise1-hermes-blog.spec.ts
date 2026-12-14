@@ -7,6 +7,7 @@ import {
   captureOpenedPaths,
   captureOpenedUrls,
   expectDashboardChatLive,
+  nextDashboardTurnEnd,
   openedPaths,
   openedUrls,
   sendDashboardPrompt,
@@ -34,6 +35,7 @@ const CHAT_LIVE = 90_000
 const BLOG_TIMEOUT = 60 * 60_000
 const TITLE_IMAGE_TIMEOUT = 45 * 60_000
 const MIRROR_TIMEOUT = 5 * 60_000
+const AFTER_TURN_GRACE = 30_000
 
 const HTML = ['.html', '.htm']
 const IMAGES = ['.png', '.jpg', '.jpeg', '.webp']
@@ -57,6 +59,30 @@ function newestPage(workspace: string): string | undefined {
 /** The `src` of every `<img>` in `html`. */
 function imageSources(html: string): string[] {
   return [...html.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)].map((match) => match[1])
+}
+
+/**
+ * Copy the Workspace into the test's output, since global teardown deletes it, and describe how
+ * the page refers to images: Hermes may use CSS, a `file://` URL or a path outside the Workspace.
+ */
+async function keepWorkspaceEvidence(
+  workspace: string,
+  imagesBefore: Set<string>,
+): Promise<string> {
+  const kept = test.info().outputPath('workspace')
+  fs.cpSync(workspace, kept, { recursive: true })
+  const page = newestPage(workspace)
+  const html = page ? fs.readFileSync(page, 'utf8') : ''
+  const references = [
+    ...html.matchAll(/<img\b[^>]*>|url\(\s*["']?[^"')]+["']?\s*\)|\.(png|jpe?g|webp)\b[^"'\s)]*/gi),
+  ].map((match) => match[0].slice(0, 200))
+  const newImages = filesIn(workspace, IMAGES).filter((file) => !imagesBefore.has(file))
+  return [
+    `Workspace copied to ${kept}`,
+    `Newest page: ${page ?? '(none)'}`,
+    `Image references in it:\n  ${references.join('\n  ') || '(none)'}`,
+    `New images in the Workspace:\n  ${newImages.join('\n  ') || '(none)'}`,
+  ].join('\n')
 }
 
 test.describe('Getting Started — Exercise 1: AI blog post via Hermes', { tag: '@guide' }, () => {
@@ -122,26 +148,31 @@ test.describe('Getting Started — Exercise 1: AI blog post via Hermes', { tag: 
       const dashboard = await openHermes(app, electronApp)
       try {
         expect(dashboard.url(), 'Open Hermes should load the current Session').toContain('resume=')
+        const turnEnd = nextDashboardTurnEnd(electronApp, TITLE_IMAGE_TIMEOUT)
+        turnEnd.catch(() => {})
         await sendDashboardPrompt(dashboard, titleImagePrompt(profile.imagePreset))
+        const end = await turnEnd
+        expect(end.outcome, 'the dashboard turn should complete').toBe('completed')
 
-        await expect
-          .poll(
-            () => {
-              const titled = newestPage(workspace)
-              if (!titled) return false
-              const dir = path.dirname(titled)
-              return imageSources(fs.readFileSync(titled, 'utf8')).some((src) => {
-                const file = path.resolve(dir, decodeURI(src.split(/[?#]/)[0]))
-                return fs.existsSync(file) && !imagesBefore.has(file)
-              })
-            },
-            {
-              message: 'the blog page should show a newly generated title image',
-              timeout: TITLE_IMAGE_TIMEOUT,
-              intervals: [10_000],
-            },
+        const hasNewTitleImage = () => {
+          const titled = newestPage(workspace)
+          if (!titled) return false
+          const dir = path.dirname(titled)
+          return imageSources(fs.readFileSync(titled, 'utf8')).some((src) => {
+            const file = path.resolve(dir, decodeURI(src.split(/[?#]/)[0]))
+            return fs.existsSync(file) && !imagesBefore.has(file)
+          })
+        }
+        try {
+          await expect
+            .poll(hasNewTitleImage, { timeout: AFTER_TURN_GRACE, intervals: [5_000] })
+            .toBe(true)
+        } catch {
+          throw new Error(
+            'the blog page should show a newly generated title image\n' +
+              (await keepWorkspaceEvidence(workspace, imagesBefore)),
           )
-          .toBe(true)
+        }
       } finally {
         await dashboard.close()
       }
