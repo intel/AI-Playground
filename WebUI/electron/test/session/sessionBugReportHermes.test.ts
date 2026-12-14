@@ -30,6 +30,7 @@ vi.mock('../../observability/logger', async () => {
 vi.mock('../../kernel/kernelBus', () => ({
   emitSessionChanged: vi.fn(),
   emitSessionGroupsChanged: vi.fn(),
+  emitSessionTurns: vi.fn(),
   emitStored: vi.fn(),
 }))
 
@@ -40,6 +41,7 @@ const { resetAgentSessionFilesForTest, saveAgentSession, setAgentSessionFileDeps
 const { BUG_REPORT_LOG_BUDGET_BYTES, writeSessionBugReport } =
   await import('../../session/sessionBugReport')
 const { HERMES_LOG_CAP_BYTES } = await import('../../session/bugReportHermesLog')
+const { claimSessionTurn, resetSessionTurnsForTest } = await import('../../session/sessionTurns')
 type BugReportDeps = import('../../session/sessionBugReport').BugReportDeps
 
 const SESSION_ID = 'hermes-session'
@@ -120,6 +122,17 @@ async function saveHarness(id: string, harness: 'pi' | 'hermes', createdAt: numb
   })
 }
 
+async function saveRecordWithoutReply(id: string) {
+  await saveAgentSession({
+    id,
+    workspaceDir: '',
+    title: id,
+    createdAt: Date.UTC(2026, 11, 9, 9, 11, 0),
+    updatedAt: Date.UTC(2026, 11, 9, 9, 11, 0),
+    messages: [{ id: 'ask', role: 'user', parts: [] }],
+  })
+}
+
 async function writeHermesLogs(files: Record<string, string>): Promise<void> {
   const directory = path.join(hermesHome, 'logs')
   await fs.mkdir(directory, { recursive: true })
@@ -188,6 +201,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  resetSessionTurnsForTest()
   resetSessionFilesForTest()
   resetAgentSessionFilesForTest()
 })
@@ -223,6 +237,56 @@ describe('Bug Report Hermes log', () => {
       ],
     })
     await writeHermesLogs({ 'agent.log': AGENT_LOG })
+
+    const zip = await report()
+
+    expect(hermesEntries(zip)).toEqual(['logs/hermes/agent.log'])
+  })
+
+  it('recognises the Assistant record of a Hermes Session before any reply was saved', async () => {
+    await createSessionFolder({ ...sessionFile([OWN]), assistantHarness: 'hermes' })
+    await saveRecordWithoutReply(OWN)
+    await writeHermesLogs({ 'agent.log': AGENT_LOG })
+
+    const zip = await report()
+
+    expect(hermesEntries(zip)).toEqual(['logs/hermes/agent.log'])
+  })
+
+  it('recognises an Agent Run record with no saved reply by its Turn Summary', async () => {
+    await createSessionFolder({ ...sessionFile([]), taskRunHarnessSessions: [OWN] })
+    await saveRecordWithoutReply(OWN)
+    await writeHermesLogs({ 'agent.log': AGENT_LOG })
+    await fs.mkdir(logsPrimary, { recursive: true })
+    const summary = {
+      harnessSessionId: OWN,
+      turnId: 'run-1',
+      harness: 'hermes',
+      origin: 'task-run',
+      startedAt: '2026-12-11T09:17:00.000Z',
+      endedAt: '2026-12-11T09:19:00.000Z',
+      outcome: 'cancelled',
+    }
+    await fs.writeFile(
+      path.join(logsPrimary, 'aip-2026-12-11.log'),
+      `2026-12-11T09:19:00.000Z|turn-summary|${JSON.stringify(summary)}\n`,
+    )
+
+    const zip = await report()
+
+    expect(hermesEntries(zip)).toEqual(['logs/hermes/agent.log'])
+  })
+
+  it('recognises the record of a Hermes turn still in flight', async () => {
+    await createSessionFolder({ ...sessionFile([]), taskRunHarnessSessions: [OWN] })
+    await saveRecordWithoutReply(OWN)
+    await writeHermesLogs({ 'agent.log': AGENT_LOG })
+    claimSessionTurn(SESSION_ID, {
+      turnId: 'run-1',
+      kind: 'agent',
+      harnessSessionId: OWN,
+      harness: 'hermes',
+    })
 
     const zip = await report()
 

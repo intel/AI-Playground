@@ -101,6 +101,7 @@ export async function startHermesTurn(
       kind: 'agent',
       presetName: config.presetName,
       harnessSessionId: sessionId,
+      harness: 'hermes',
     })
   ) {
     return { success: false, error: SESSION_BUSY_MESSAGE }

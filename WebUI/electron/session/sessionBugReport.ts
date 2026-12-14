@@ -2,10 +2,12 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
+import { HARNESS_CHAT_PRESET } from '@/lib/harnessChatPreset'
 import type { AgentSessionRecordWire } from '@/types/agentSessionIpc'
 import type { SessionFile } from '@/types/sessionIpc'
 import { readAgentSessionRecord } from '../persist/agentSessionFiles'
-import { sessionTurnStartedAt } from './sessionTurns'
+import type { TurnSummary } from '../agent/turnSummary'
+import { sessionTurnOf, sessionTurnStartedAt } from './sessionTurns'
 import { readHistoryFile, readSessionFile, readSessionFileText } from '../persist/sessionFiles'
 import { fallbackLogDirectory, listAppLogFiles, type AppLogFile } from '../observability/logger'
 import type { RecentLogSnapshot } from '../observability/recentLogBuffer'
@@ -29,6 +31,7 @@ import {
   RECENT_LOG_NAME,
   recentAppLog,
   type RecentAppLog,
+  sessionTurnSummaries,
   sessionTurnSummaryWindows,
   turnSummariesInAppLogFile,
   turnSummariesInRecentLog,
@@ -175,9 +178,23 @@ function harnessIds(file: SessionFile): string[] {
     .sort()
 }
 
-// Records rarely carry `settings.harness`; every Hermes reply is stamped in its metadata.
-function ranOnHermes(record: AgentSessionRecordWire): boolean {
+// Records rarely carry `settings.harness`, and a turn that died early saved no stamped reply.
+function hermesHarnessIds(file: SessionFile, summaries: TurnSummary[]): Set<string> {
+  const ids = new Set(
+    summaries.flatMap((summary) =>
+      summary.harness === 'hermes' ? [summary.harnessSessionId] : [],
+    ),
+  )
+  const running = sessionTurnOf(file.id)
+  if (running?.harness === 'hermes' && running.harnessSessionId) ids.add(running.harnessSessionId)
+  const assistant = file.harnessSessions[HARNESS_CHAT_PRESET]
+  if (file.assistantHarness === 'hermes' && assistant) ids.add(assistant)
+  return ids
+}
+
+function ranOnHermes(record: AgentSessionRecordWire, hermesIds: ReadonlySet<string>): boolean {
   return (
+    hermesIds.has(record.id) ||
     record.settings?.harness === 'hermes' ||
     record.messages.some(
       (message) =>
@@ -186,7 +203,11 @@ function ranOnHermes(record: AgentSessionRecordWire): boolean {
   )
 }
 
-async function collectHarnessRecords(file: SessionFile): Promise<HarnessRecords> {
+async function collectHarnessRecords(
+  file: SessionFile,
+  summaries: TurnSummary[],
+): Promise<HarnessRecords> {
+  const hermesIds = hermesHarnessIds(file, summaries)
   const entries: ZipEntry[] = []
   const included: string[] = []
   const missing: string[] = []
@@ -198,7 +219,7 @@ async function collectHarnessRecords(file: SessionFile): Promise<HarnessRecords>
       continue
     }
     included.push(id)
-    if (ranOnHermes(record)) hermes.push({ id, createdAt: record.createdAt })
+    if (ranOnHermes(record, hermesIds)) hermes.push({ id, createdAt: record.createdAt })
     entries.push({
       entry: `${HARNESS_DIR}/${id}.json`,
       data: Buffer.from(`${JSON.stringify(stripInlineMedia(record), null, 2)}\n`, 'utf8'),
@@ -371,30 +392,57 @@ function manifestFor(sections: ManifestSections) {
   return `${lines.join('\n')}\n`
 }
 
-type TurnSummaryWindows = { windows: TurnWindow[]; sourceDays: string[] }
+type LogSources = {
+  now: Date
+  startDay: string
+  endDay: string
+  appLogs: AppLogFile[]
+  recentLog: RecentLogSnapshot
+}
 
-async function turnSummaryWindowsFor(
+type SessionSummaries = { summaries: TurnSummary[]; sourceDays: string[] }
+
+function logSourcesFor(deps: BugReportDeps, file: SessionFile): LogSources {
+  const now = deps.now()
+  return {
+    now,
+    startDay: utcDay(new Date(file.createdAt)),
+    endDay: utcDay(now),
+    appLogs: chooseAppLogs(deps),
+    recentLog: deps.recentLog ?? { entries: [], dropped: false },
+  }
+}
+
+function sessionTurnRef(file: SessionFile) {
+  return { sessionId: file.id, harnessSessionIds: new Set(harnessIds(file)) }
+}
+
+async function readSessionSummaries(
   file: SessionFile,
-  appLogs: AppLogFile[],
-  recentLog: RecentLogSnapshot,
-  startDay: string,
-  endDay: string,
-  now: Date,
-): Promise<TurnSummaryWindows> {
-  const session = { sessionId: file.id, harnessSessionIds: new Set(harnessIds(file)) }
-  const windows = sessionTurnSummaryWindows(turnSummariesInRecentLog(recentLog.entries), session)
+  sources: LogSources,
+): Promise<SessionSummaries> {
+  const session = sessionTurnRef(file)
+  const summaries = sessionTurnSummaries(
+    turnSummariesInRecentLog(sources.recentLog.entries),
+    session,
+  )
+  const sourceDays: string[] = []
+  for (const log of sources.appLogs) {
+    if (log.day < sources.startDay || log.day > sources.endDay) continue
+    const own = sessionTurnSummaries(await turnSummariesInAppLogFile(log.path), session)
+    if (own.length === 0) continue
+    summaries.push(...own)
+    sourceDays.push(log.day)
+  }
+  return { summaries, sourceDays }
+}
+
+function turnWindowsFor(file: SessionFile, summaries: TurnSummary[], now: Date): TurnWindow[] {
+  const windows = sessionTurnSummaryWindows(summaries, sessionTurnRef(file))
   // A turn still running has no Turn Summary yet, and is often the one being reported.
   const running = sessionTurnStartedAt(file.id)
   if (running !== undefined) windows.push({ startMs: running, endMs: now.getTime() })
-  const sourceDays: string[] = []
-  for (const log of appLogs) {
-    if (log.day < startDay || log.day > endDay) continue
-    const own = sessionTurnSummaryWindows(await turnSummariesInAppLogFile(log.path), session)
-    if (own.length === 0) continue
-    windows.push(...own)
-    sourceDays.push(log.day)
-  }
-  return { windows, sourceDays }
+  return windows
 }
 
 function droppedSummaryDayLines(days: LogDay[], sourceDays: string[]): string[] {
@@ -430,13 +478,11 @@ async function collectLogs(
   deps: BugReportDeps,
   file: SessionFile,
   hermesSessions: HermesHarnessSession[],
+  sources: LogSources,
+  summaries: SessionSummaries,
 ): Promise<{ entries: ZipEntry[]; manifest: string }> {
-  const now = deps.now()
+  const { now, startDay, endDay, appLogs, recentLog } = sources
   const createdAtMs = file.createdAt
-  const startDay = utcDay(new Date(createdAtMs))
-  const endDay = utcDay(now)
-  const appLogs = chooseAppLogs(deps)
-  const recentLog = deps.recentLog ?? { entries: [], dropped: false }
   const budget = createLogBudget(BUG_REPORT_LOG_BUDGET_BYTES)
   const scrubHome = homeScrubber(os.homedir())
   const entries: ZipEntry[] = []
@@ -447,7 +493,6 @@ async function collectLogs(
     if (data) entries.push({ entry: `${LOGS_DIR}/${comfy.name}`, data })
   }
 
-  const summaries = await turnSummaryWindowsFor(file, appLogs, recentLog, startDay, endDay, now)
   const hermes = await collectHermesLogs({
     hermesHome: deps.hermes?.home,
     harnessSessions: hermesSessions,
@@ -455,7 +500,7 @@ async function collectLogs(
     timeZone: deps.environment?.timeZone || undefined,
     budget,
     scrubHome,
-    turnSummaryWindows: summaries.windows,
+    turnSummaryWindows: turnWindowsFor(file, summaries.summaries, now),
   })
   for (const log of hermes.entries) {
     entries.push({ entry: `${HERMES_LOGS_DIR}/${log.name}`, data: log.data })
@@ -629,16 +674,18 @@ export async function writeSessionBugReport(
 ): Promise<BugReportArchive> {
   const file = sessionFile ?? (await readBugReportSession(sessionId))
 
+  const sources = logSourcesFor(deps, file)
+  const summaries = await readSessionSummaries(file, sources)
   const [record, history, harness] = await Promise.all([
     readSessionFileText(sessionId),
     readHistoryFile(sessionId),
-    collectHarnessRecords(file),
+    collectHarnessRecords(file, summaries.summaries),
   ])
   const hermesTranscripts = await collectSessionHermesTranscripts(
     harness.hermes.map((session) => session.id),
     deps.hermes?.cli,
   )
-  const logs = await collectLogs(deps, file, harness.hermes)
+  const logs = await collectLogs(deps, file, harness.hermes, sources, summaries)
   const environment = environmentFor(file, deps.environment, deps.hermes)
   const hermesConfig = deps.hermes
     ? await readHermesConfigEntry(deps.hermes.home, os.homedir())
