@@ -316,6 +316,7 @@ export async function startHermesTurn(
     const instructions = hermesInstructions({
       presetInstructions: config.instructions,
       hasAipgTools: aipgTools.length > 0,
+      fileTools: hermesFileTools(config),
       skills: aipgSkills,
       now: new Date(),
       contextWindow,
