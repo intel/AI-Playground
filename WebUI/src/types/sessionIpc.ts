@@ -381,6 +381,7 @@ export const SessionTurnSchema = z.object({
   kind: SessionTurnKindSchema,
   presetName: z.string().optional(),
   harnessSessionId: z.string().optional(),
+  harness: z.enum(['pi', 'hermes']).optional(),
   conversationKey: z.string().optional(),
 })
 export type SessionTurn = z.infer<typeof SessionTurnSchema>

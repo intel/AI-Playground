@@ -7,6 +7,7 @@ import type {
 import type { setAwaitingUser } from '../userWait'
 import type { PauseReason } from '@/types/kernelEvents'
 import { ipcErrorText, ipcFail } from '../typedIpc'
+import { remoteCallerOf } from '../remoteKernel/dispatch'
 import type { handlePermissionsPromptResponse } from '../../permissions/promptAdapter'
 import type {
   grant as grantPermission,
@@ -32,14 +33,14 @@ export type PermissionsDeps = {
 
 export function buildPermissionsRegistry(deps: PermissionsDeps) {
   return {
-    'permissions:requestDownload': async (_event, models, options) => {
+    'permissions:requestDownload': async (event, models, options) => {
       try {
         if (!Array.isArray(models)) throw new Error('download models must be an array')
         const conversationKey = options?.conversationKey
-        await deps.requestDownloadConsent(
-          models,
-          typeof conversationKey === 'string' && conversationKey ? { conversationKey } : {},
-        )
+        await deps.requestDownloadConsent(models, {
+          ...(typeof conversationKey === 'string' && conversationKey ? { conversationKey } : {}),
+          caller: remoteCallerOf(event),
+        })
         return { success: true as const }
       } catch (e) {
         return {
@@ -49,15 +50,15 @@ export function buildPermissionsRegistry(deps: PermissionsDeps) {
         }
       }
     },
-    'permissions:requestVramWarning': async (_event, req) => {
+    'permissions:requestVramWarning': async (event, req) => {
       try {
         if (typeof req?.presetName !== 'string' || typeof req?.message !== 'string') {
           throw new Error('vram warning request needs presetName and message')
         }
-        const confirmed = await deps.requestVramWarningConsent({
-          presetName: req.presetName,
-          message: req.message,
-        })
+        const confirmed = await deps.requestVramWarningConsent(
+          { presetName: req.presetName, message: req.message },
+          remoteCallerOf(event),
+        )
         return { success: true as const, confirmed }
       } catch (e) {
         return ipcFail(e)

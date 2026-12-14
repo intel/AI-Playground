@@ -11,6 +11,7 @@ export type ErrorCategory =
   | 'validation' // user input / preconditions
   | 'file' // OS actions on the user's session files: open, reveal, drag
   | 'model' // model files on disk: scanning, revealing, deleting
+  | 'window' // the app window itself: its page crashed and was reloaded
   | 'unknown'
 
 export type ErrorSeverity = 'info' | 'warning' | 'error' | 'fatal'

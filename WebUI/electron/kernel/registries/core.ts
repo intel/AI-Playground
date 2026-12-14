@@ -127,6 +127,7 @@ export type CoreDeps = {
   getServiceRegistry: () => ApiServiceRegistryImpl | null
   getLangchainChild: () => UtilityProcess | null
   getDemoProfile: () => DemoProfile | null
+  takeCrashRecoveryNotice: () => boolean
   demoModeConfig: DemoModeConfig
   setDemoProfile: (profile: DemoProfile | null) => void
   settings: LocalSettings
@@ -577,6 +578,8 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
       const parsed = startPageArg.split('=')[1]
       return validModes.includes(parsed as ModeType) ? (parsed as ModeType) : 'chat'
     },
+
+    takeCrashRecoveryNotice: () => deps.takeCrashRecoveryNotice(),
 
     /** To check whether demo mode is enabled or not for AIPG */
     getDemoModeSettings: () => {

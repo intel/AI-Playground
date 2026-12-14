@@ -9,6 +9,11 @@
  */
 import { randomUUID } from 'node:crypto'
 import { getKernelEventWindow } from '../kernel/kernelBus'
+import {
+  drivenByRemotePeer,
+  remoteRendererReachable,
+  type RendererActor,
+} from '../kernel/rendererSinks'
 import { typedSend } from '../kernel/typedIpc'
 import type { PermissionsPromptBody, PermissionsPromptResponse } from '@/types/permissionsIpc'
 
@@ -18,6 +23,8 @@ type PendingRequest = {
   reject: (error: Error) => void
   onProgress?: () => void
   onAnswered?: () => void
+  workKeys: (string | undefined)[]
+  caller?: RendererActor
 }
 
 const pending = new Map<string, PendingRequest>()
@@ -28,6 +35,10 @@ export type PromptAdapterOptions = {
   onAnswered?: () => void
   /** The turn the prompt holds up, so the window can show it in that session. */
   conversationKey?: string
+  /** The media run the prompt holds up, which names a panel run that has no turn. */
+  runId?: string
+  /** The remote renderer that asked over IPC; it shows the prompt and can still answer it. */
+  caller?: RendererActor
   /** Aborting drops the prompt at once, here and in the window. */
   signal?: AbortSignal
 }
@@ -64,6 +75,8 @@ export function requestPermissionsPrompt<T>(
       reject: settle(reject),
       onProgress: options.onProgress,
       onAnswered: options.onAnswered,
+      workKeys: [options.runId, options.conversationKey],
+      caller: options.caller,
     })
     signal?.addEventListener('abort', onAbort, { once: true })
     try {
@@ -109,11 +122,19 @@ export function handlePermissionsPromptResponse(payload: PermissionsPromptRespon
   }
 }
 
+function heldByRemoteRenderer(entry: PendingRequest): boolean {
+  return entry.caller !== undefined
+    ? remoteRendererReachable(entry.caller)
+    : drivenByRemotePeer(entry.workKeys)
+}
+
+/** The window's page is gone; a remote renderer's prompt stays, since that renderer shows it too. */
 export function rejectAllPermissionPrompts(reason: string): void {
-  for (const entry of pending.values()) {
+  for (const [requestId, entry] of [...pending]) {
+    if (heldByRemoteRenderer(entry)) continue
+    pending.delete(requestId)
     entry.reject(new Error(reason))
   }
-  pending.clear()
 }
 
 export function resetPermissionsPromptAdapterForTest(): void {

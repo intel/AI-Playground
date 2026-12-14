@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "Báo cáo này bao gồm văn bản hội thoại và nhật ký ứng dụng của phiên.",
   "SESSIONS_BUG_REPORT_EXCLUDES": "Tệp đính kèm, Không gian làm việc của phiên, phương tiện được tạo và thư mục được gắn sẽ không bao giờ được đưa vào.",
   "SESSIONS_BUG_REPORT_SAVED": "Đã lưu báo cáo lỗi.",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Hiển thị trong thư mục"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Hiển thị trong thư mục",
+  "WINDOW_CRASH_RECOVERED": "Cửa sổ ứng dụng đã gặp sự cố và được tải lại. Các lượt đang chạy vẫn tiếp tục."
 }

@@ -39,16 +39,24 @@ export function turnSummariesInRecentLog(entries: RecentLogEntry[]): TurnSummary
     .filter(isSummary)
 }
 
+export function sessionTurnSummaries(
+  summaries: TurnSummary[],
+  session: SessionTurnRef,
+): TurnSummary[] {
+  return summaries.filter(
+    (summary) =>
+      summary.sessionRef === session.sessionId ||
+      session.harnessSessionIds.has(summary.harnessSessionId),
+  )
+}
+
 export function sessionTurnSummaryWindows(
   summaries: TurnSummary[],
   session: SessionTurnRef,
 ): TurnWindow[] {
   const windows: TurnWindow[] = []
-  for (const summary of summaries) {
-    const own =
-      summary.sessionRef === session.sessionId ||
-      session.harnessSessionIds.has(summary.harnessSessionId)
-    if (!own || !summary.startedAt) continue
+  for (const summary of sessionTurnSummaries(summaries, session)) {
+    if (!summary.startedAt) continue
     const startMs = Date.parse(summary.startedAt)
     const endMs = Date.parse(summary.endedAt)
     if (Number.isNaN(startMs) || Number.isNaN(endMs)) continue

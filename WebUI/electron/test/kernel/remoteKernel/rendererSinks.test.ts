@@ -3,6 +3,7 @@ import type { WebContents } from 'electron'
 import {
   addRemotePeer,
   deliverPush,
+  drivenByRemotePeer,
   forgetRemotePeer,
   HELD_PUSH_MS,
   noteWorkOwner,
@@ -145,6 +146,34 @@ describe('renderer sinks', () => {
       expect(send).toHaveBeenCalledTimes(1)
       deliverPush(sender, 'agentMode:executeTool', { requestId: 't2', sessionId: 'session-a' })
       expect(send).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps its work its own while it can still come back for it', () => {
+      const a = peer('a')
+      noteWorkOwner(['session-a'], 'a')
+      expect(drivenByRemotePeer(['session-a'])).toBe(true)
+      a.remove()
+      vi.advanceTimersByTime(HELD_PUSH_MS - 1000)
+      expect(drivenByRemotePeer(['session-a'])).toBe(true)
+    })
+
+    it('leaves its work to the window once its pushes went there', () => {
+      const { send, sender } = windowSender()
+      const a = peer('a')
+      noteWorkOwner(['session-a'], 'a')
+      a.remove()
+      deliverPush(sender, 'agentMode:executeTool', { requestId: 't1', sessionId: 'session-a' })
+      vi.advanceTimersByTime(HELD_PUSH_MS)
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(drivenByRemotePeer(['session-a'])).toBe(false)
+    })
+
+    it('leaves a revoked device no work at all', () => {
+      const a = peer('a')
+      noteWorkOwner(['session-a'], 'a')
+      a.remove()
+      forgetRemotePeer('a')
+      expect(drivenByRemotePeer(['session-a'])).toBe(false)
     })
   })
 })

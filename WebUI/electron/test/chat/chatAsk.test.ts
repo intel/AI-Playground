@@ -4,6 +4,7 @@ const sent: Array<{ channel: string; payload: { requestId: string } }> = []
 const win = {
   isDestroyed: () => false,
   webContents: {
+    isDestroyed: () => false,
     send: (channel: string, payload: { requestId: string }) => sent.push({ channel, payload }),
   },
 }
@@ -21,6 +22,8 @@ const {
   chatAsksPending,
   isDeclinedDownload,
 } = await import('../../chat/chatAsk')
+const { addRemotePeer, HELD_PUSH_MS, noteWorkOwner, resetRendererSinksForTest } =
+  await import('../../kernel/rendererSinks')
 
 function lastRequestId(): string {
   return sent[sent.length - 1].payload.requestId
@@ -31,6 +34,7 @@ describe('chatAsk', () => {
     sent.length = 0
     currentWindow = win
     resetChatAskForTest()
+    resetRendererSinksForTest()
   })
 
   it('resolves with the renderer answer and reports phases along the way', async () => {
@@ -114,5 +118,44 @@ describe('chatAsk', () => {
     await expect(first).rejects.toThrow('window closed')
     await expect(second).rejects.toThrow('window closed')
     expect(chatAsksPending()).toBe(0)
+  })
+
+  it("leaves a remote renderer's questions open when the window's page is gone", async () => {
+    addRemotePeer({ id: 'peer-1', push: () => {} })
+    noteWorkOwner(['thin-client-turn'], 'peer-1')
+    const windowAsk = askRenderer(
+      { kind: 'speech-transcribe', audioBase64: 'QQ==' },
+      { conversationKey: 'window-turn' },
+    )
+    void askRenderer(
+      { kind: 'speech-transcribe', audioBase64: 'QQ==' },
+      { conversationKey: 'thin-client-turn' },
+    )
+
+    rejectAllChatAsks('The app window crashed')
+
+    await expect(windowAsk).rejects.toThrow('The app window crashed')
+    expect(chatAsksPending()).toBe(1)
+  })
+
+  it("settles a gone client's question the window took over when the window's page is gone", async () => {
+    vi.useFakeTimers()
+    try {
+      const removePeer = addRemotePeer({ id: 'peer-1', push: () => {} })
+      noteWorkOwner(['thin-client-turn'], 'peer-1')
+      removePeer()
+      const ask = askRenderer(
+        { kind: 'speech-transcribe', audioBase64: 'QQ==' },
+        { conversationKey: 'thin-client-turn' },
+      )
+      vi.advanceTimersByTime(HELD_PUSH_MS)
+
+      rejectAllChatAsks('The app window crashed')
+
+      await expect(ask).rejects.toThrow('The app window crashed')
+      expect(chatAsksPending()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

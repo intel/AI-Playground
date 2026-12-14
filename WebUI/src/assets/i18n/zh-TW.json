@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "此報告包含工作階段的對話文字與應用程式記錄。",
   "SESSIONS_BUG_REPORT_EXCLUDES": "附件、工作階段工作區、產生的媒體與掛載的資料夾絕不會包含在內。",
   "SESSIONS_BUG_REPORT_SAVED": "錯誤報告已儲存。",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "在資料夾中顯示"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "在資料夾中顯示",
+  "WINDOW_CRASH_RECOVERED": "應用程式視窗當機，已重新載入。執行中的回合將繼續。"
 }

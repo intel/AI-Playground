@@ -6,6 +6,7 @@ import type { AgentToolResult } from '@earendil-works/pi-coding-agent'
 import type { AgentMediaDetails, AgentMediaItem } from '@/types/agentMediaDetails'
 import { appLoggerInstance } from '../observability/logger.ts'
 import { emitAgentToolImage } from '../kernel/kernelBus.ts'
+import { drivenByRemotePeer } from '../kernel/rendererSinks.ts'
 import { typedSend } from '../kernel/typedIpc.ts'
 import { freeName, moveEntry, nextNumberedName } from '../persist/fileOps.ts'
 import { recordedArtifactNamesIn } from '../session/historyArtifacts.ts'
@@ -196,6 +197,8 @@ export function submitAgentToolResult(requestId: string, result: unknown, error?
 export function rejectPendingToolCalls(reason: string, sessionId?: string): void {
   for (const [requestId, call] of [...pendingToolCalls]) {
     if (sessionId !== undefined && call.sessionId !== sessionId) continue
+    // With no session named, the window's page is gone; a remote renderer's calls stay.
+    if (sessionId === undefined && drivenByRemotePeer([call.sessionId])) continue
     pendingToolCalls.delete(requestId)
     call.timeout.pause()
     call.cleanupAbort?.()

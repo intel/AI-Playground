@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "このレポートには、セッションの会話テキストとアプリログが含まれます。",
   "SESSIONS_BUG_REPORT_EXCLUDES": "添付ファイル、セッションのワークスペース、生成されたメディア、マウントされたフォルダーは含まれません。",
   "SESSIONS_BUG_REPORT_SAVED": "バグレポートを保存しました。",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "フォルダーで表示"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "フォルダーで表示",
+  "WINDOW_CRASH_RECOVERED": "アプリのウィンドウがクラッシュしたため再読み込みしました。実行中のターンは継続します。"
 }

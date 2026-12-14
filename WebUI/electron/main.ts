@@ -148,6 +148,7 @@ import type { PushChannelName } from '@/types/ipcChannels'
 import { registerInvokeHandlers, registerSendHandlers } from './kernel/ipcRegistries'
 import { typedSend } from './kernel/typedIpc'
 import { bindRendererWorkReset, createCloseCoordinator } from './kernel/closeCoordinator'
+import { createRendererCrashRecovery } from './kernel/rendererCrashRecovery'
 import {
   askWindowToClose,
   handleCloseAnswer,
@@ -198,7 +199,7 @@ import {
   startEmbeddingServer,
 } from './rag/embeddingServer.ts'
 import { ingestDocument, retrieveChunks } from './rag/langchainCalls.ts'
-import { handleChatAnswer, rejectAllChatAsks } from './chat/chatAsk.ts'
+import { handleChatAnswer } from './chat/chatAsk.ts'
 import type { ArtifactMissingModel } from '@/types/mediaRequests'
 import type { IpcOkWith } from '@/types/ipcChannels'
 import type { DeviceChoice } from '@/lib/deviceChoice'
@@ -240,17 +241,10 @@ import {
 import { piAgentCallsActive } from './agent/piCallTiming'
 import { freeMemoryAndUnloadModels } from './artifact/comfyClient'
 import { getPresetCatalog } from './artifact/catalog'
-import {
-  handleMediaResponse,
-  rejectAllMediaRequests,
-  requestRenderer,
-} from './artifact/rendererBridge'
-import {
-  handlePermissionsPromptResponse,
-  rejectAllPermissionPrompts,
-  type CancellableError,
-} from './permissions/promptAdapter'
-import { clearRendererWaits, setAwaitingUser } from './kernel/userWait'
+import { handleMediaResponse, requestRenderer } from './artifact/rendererBridge'
+import { handlePermissionsPromptResponse, type CancellableError } from './permissions/promptAdapter'
+import { setAwaitingUser } from './kernel/userWait'
+import { settleWindowPageRequests } from './kernel/windowPage'
 import {
   replyDeliveryInFlight,
   setNotificationChannel,
@@ -734,6 +728,20 @@ const closeCoordinator = createCloseCoordinator({
   },
 })
 
+const rendererCrashRecovery = createRendererCrashRecovery({
+  now: Date.now,
+  settleWindowPage: settleWindowPageRequests,
+  reload: () => {
+    if (win && !win.isDestroyed()) win.webContents.reload()
+  },
+  showMessageBox: (options) =>
+    win && !win.isDestroyed()
+      ? dialog.showMessageBox(win, options)
+      : dialog.showMessageBox(options),
+  quit: () => void closeCoordinator.requestClose(),
+  logPath: appLogger.pathToLogFiles,
+})
+
 function cloudProviderKeyPath(providerId: string): string {
   return path.join(app.getPath('userData'), `cloud-provider-${providerId}.json`)
 }
@@ -1100,24 +1108,15 @@ async function createWindow() {
   setKernelEventWindow(win)
   bindRendererWorkReset(win.webContents, setRendererWorkAndPublish)
   bindRendererWorkReset(win.webContents, () => setWindowComponentHolds([]))
-  // The renderer that was asked a media request cannot answer from a new
-  // window; settle its pendings so waiters fail instead of hanging. The same
-  // holds for a chat tool execution the old renderer was told to run. Artifact
-  // work is main-owned: cancel it here and again on destroyed so a crashed
-  // renderer cannot leave an invisible queue draining.
-  rejectAllMediaRequests('The app window was replaced')
-  rejectAllChatAsks('The app window was replaced')
+  // The old page cannot answer from a new window. Artifact work is main-owned: cancel it
+  // here and again on destroyed so no invisible queue keeps draining.
+  settleWindowPageRequests('The app window was replaced')
   channelsKernel.windowPort.reset('The app window was replaced')
   // A reload or a crashed renderer keeps this window but loses the page that was answering.
   win.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument)
       channelsKernel.windowPort.reset('The app window reloaded')
   })
-  win.webContents.on('render-process-gone', () =>
-    channelsKernel.windowPort.reset('The app window crashed'),
-  )
-  rejectAllPermissionPrompts('The app window was replaced')
-  clearRendererWaits()
   cancelAllArtifactRuns('The app window was replaced')
   win.webContents.once('destroyed', () => {
     cancelAllArtifactRuns('The app window was replaced')
@@ -1202,13 +1201,12 @@ async function createWindow() {
       'electron-backend',
       true,
     )
-    dialog.showErrorBox(
-      'AI Playground — Renderer Crashed',
-      `The application window has crashed unexpectedly.\n\n` +
-        `Reason: ${details.reason}\n` +
-        `Exit code: ${details.exitCode}\n\n` +
-        `Check logs for details:\n${appLogger.pathToLogFiles}`,
-    )
+    channelsKernel.windowPort.reset('The app window crashed')
+    if (quitCause) return
+    const action = rendererCrashRecovery.onRendererGone(details.reason)
+    if (action === 'reload') {
+      appLogger.warn('reloading the crashed app window', 'electron-backend', true)
+    }
   })
 
   win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
@@ -1560,6 +1558,18 @@ app.on('window-all-closed', () => {
   quitApp()
 })
 
+// A GPU-process crash often takes the renderer with it; log every helper that dies.
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason === 'clean-exit') return
+  const name = details.name ? ` name=${details.name}` : ''
+  const service = details.serviceName ? ` service=${details.serviceName}` : ''
+  appLogger.error(
+    `child-process-gone: type=${details.type} reason=${details.reason} exitCode=${details.exitCode}${name}${service}`,
+    'electron-backend',
+    true,
+  )
+})
+
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) {
     void createWindow().then(loadAppWindow)
@@ -1818,9 +1828,9 @@ function wireArtifactRunner(settings: LocalSettings): void {
       )
       return reply.models ?? []
     },
-    requestModelConsent: async (models, onProgress, conversationKey) => {
+    requestModelConsent: async (models, onProgress, conversationKey, runId) => {
       try {
-        await requestDownloadConsent(models, { onProgress, conversationKey })
+        await requestDownloadConsent(models, { onProgress, conversationKey, runId })
         return true
       } catch (error) {
         appLogger.warn(`Model consent request failed: ${String(error)}`, 'electron-backend')
@@ -2044,6 +2054,7 @@ function initEventHandle() {
     getServiceRegistry: () => serviceRegistry,
     getLangchainChild: () => langchainChild,
     getDemoProfile: () => demoProfile,
+    takeCrashRecoveryNotice: () => rendererCrashRecovery.takeCrashRecoveryNotice(),
     demoModeConfig,
     setDemoProfile: (profile) => {
       demoProfile = profile

@@ -9,6 +9,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { getKernelEventWindow } from '../kernel/kernelBus'
+import { drivenByRemotePeer } from '../kernel/rendererSinks'
 import { typedSend } from '../kernel/typedIpc'
 import type {
   MediaRequestBody,
@@ -18,6 +19,7 @@ import type {
 
 type PendingRequest = {
   requestId: string
+  owner?: MediaRequestOwner
   resolve: (result: unknown) => void
   reject: (error: Error) => void
   onProgress?: () => void
@@ -49,6 +51,7 @@ export function requestRenderer<T>(
   return new Promise<T>((resolve, reject) => {
     pending.set(requestId, {
       requestId,
+      owner: options.owner,
       resolve: resolve as (result: unknown) => void,
       reject,
       onProgress: options.onProgress,
@@ -80,14 +83,15 @@ export function handleMediaResponse(payload: MediaResponsePayload): void {
 }
 
 /**
- * Settles every outstanding request — main calls this when the kernel window
- * changes, because the renderer that was asked can no longer reply.
+ * Settles every request the window's page was asked — main calls this when that page is
+ * gone, because it can no longer reply. A remote renderer's requests stay.
  */
 export function rejectAllMediaRequests(reason: string): void {
-  for (const entry of pending.values()) {
+  for (const [requestId, entry] of [...pending]) {
+    if (drivenByRemotePeer([entry.owner?.runId, entry.owner?.conversationKey])) continue
+    pending.delete(requestId)
     entry.reject(new Error(reason))
   }
-  pending.clear()
 }
 
 // Test seam.

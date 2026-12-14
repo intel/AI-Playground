@@ -12,13 +12,19 @@ vi.mock('../../kernel/typedIpc', () => ({
 const {
   handlePermissionsPromptResponse,
   permissionPromptsPending,
+  rejectAllPermissionPrompts,
   requestPermissionsPrompt,
   resetPermissionsPromptAdapterForTest,
 } = await import('../../permissions/promptAdapter')
+const { addRemotePeer, noteWorkOwner, resetRendererSinksForTest } =
+  await import('../../kernel/rendererSinks')
+
+const download = { kind: 'download' as const, models: [], skipConfirmation: false }
 
 beforeEach(() => {
   sent.length = 0
   resetPermissionsPromptAdapterForTest()
+  resetRendererSinksForTest()
 })
 
 describe('permissions prompt channel (main)', () => {
@@ -51,5 +57,30 @@ describe('permissions prompt channel (main)', () => {
     expect(permissionPromptsPending()).toBe(1)
     handlePermissionsPromptResponse({ requestId, result: true })
     await expect(prompt).resolves.toBe(true)
+  })
+
+  describe("when the window's page is gone while a thin client is connected", () => {
+    beforeEach(() => {
+      addRemotePeer({ id: 'phone', push: () => {} })
+    })
+
+    it("settles the window's own prompts, which nothing will show again", async () => {
+      noteWorkOwner(['desktop-turn'], 'window')
+      const turnPrompt = requestPermissionsPrompt(download, { conversationKey: 'desktop-turn' })
+      const panelPrompt = requestPermissionsPrompt(download)
+      rejectAllPermissionPrompts('The app window crashed')
+      await expect(turnPrompt).rejects.toThrow('The app window crashed')
+      await expect(panelPrompt).rejects.toThrow('The app window crashed')
+      expect(permissionPromptsPending()).toBe(0)
+    })
+
+    it("keeps the client's prompts, by its turn, its run or its own request", () => {
+      noteWorkOwner(['phone-turn', 'phone-run'], 'phone')
+      void requestPermissionsPrompt(download, { conversationKey: 'phone-turn' })
+      void requestPermissionsPrompt(download, { runId: 'phone-run' })
+      void requestPermissionsPrompt(download, { caller: 'phone' })
+      rejectAllPermissionPrompts('The app window crashed')
+      expect(permissionPromptsPending()).toBe(3)
+    })
   })
 })
