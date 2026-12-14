@@ -1830,9 +1830,9 @@ function wireArtifactRunner(settings: LocalSettings): void {
       )
       return reply.models ?? []
     },
-    requestModelConsent: async (models, onProgress, conversationKey) => {
+    requestModelConsent: async (models, onProgress, conversationKey, runId) => {
       try {
-        await requestDownloadConsent(models, { onProgress, conversationKey })
+        await requestDownloadConsent(models, { onProgress, conversationKey, runId })
         return true
       } catch (error) {
         appLogger.warn(`Model consent request failed: ${String(error)}`, 'electron-backend')

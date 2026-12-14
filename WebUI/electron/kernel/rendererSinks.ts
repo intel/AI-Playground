@@ -18,9 +18,18 @@ const MAX_WORK_OWNERS = 2000
 const peers = new Map<string, RemotePeer>()
 const workOwners = new Map<string, RendererActor>()
 const held = new Map<string, { pushes: HeldPush[]; timer: ReturnType<typeof setTimeout> }>()
+const departed = new Map<string, ReturnType<typeof setTimeout>>()
+
+function forgetDeparture(id: string): void {
+  const timer = departed.get(id)
+  if (timer === undefined) return
+  clearTimeout(timer)
+  departed.delete(id)
+}
 
 export function addRemotePeer(peer: RemotePeer): () => void {
   peers.set(peer.id, peer)
+  forgetDeparture(peer.id)
   const waiting = held.get(peer.id)
   if (waiting) {
     held.delete(peer.id)
@@ -30,6 +39,11 @@ export function addRemotePeer(peer: RemotePeer): () => void {
   return () => {
     if (peers.get(peer.id) !== peer) return
     peers.delete(peer.id)
+    forgetDeparture(peer.id)
+    departed.set(
+      peer.id,
+      setTimeout(() => departed.delete(peer.id), HELD_PUSH_MS),
+    )
   }
 }
 
@@ -62,6 +76,7 @@ export function startedByOtherRenderer(key: string, viewer: RendererActor): bool
 /** A revoked device's work falls to the window now, held pushes included. */
 export function forgetRemotePeer(id: string): void {
   for (const [key, actor] of workOwners) if (actor === id) workOwners.set(key, 'window')
+  forgetDeparture(id)
   releaseHeld(id)
 }
 
@@ -96,9 +111,18 @@ function ownerOf(channel: string, payload: unknown): RendererActor {
   return ownerOfKeys(pushWorkKeys(channel, payload))
 }
 
-/** A remote renderer drives the work these ids name, so it outlives the window's page. */
+/**
+ * A remote renderer still holds this actor's work: it is connected, or left less than
+ * `HELD_PUSH_MS` ago and can answer once it reconnects. After that its pushes went to the window.
+ */
+export function remoteRendererReachable(actor: RendererActor): boolean {
+  if (actor === 'window') return false
+  return peers.has(actor) || departed.has(actor) || held.has(actor)
+}
+
+/** A reachable remote renderer drives the work these ids name, so it outlives the window's page. */
 export function drivenByRemotePeer(keys: readonly (string | undefined)[]): boolean {
-  return ownerOfKeys(keys) !== 'window'
+  return remoteRendererReachable(ownerOfKeys(keys))
 }
 
 /** Deliver a push to this app's window and, per its route, to connected remote renderers. */
@@ -125,4 +149,6 @@ export function resetRendererSinksForTest(): void {
   workOwners.clear()
   for (const waiting of held.values()) clearTimeout(waiting.timer)
   held.clear()
+  for (const timer of departed.values()) clearTimeout(timer)
+  departed.clear()
 }

@@ -174,12 +174,14 @@ export type ArtifactRunnerDeps = {
    * (dialog / Channel in-channel / pre-grants). `true` implies the download
    * completed; `false` means declined; a failed download rejects. `onProgress` fires while
    * the download runs, re-arming the idle watchdog. `conversationKey` names the
-   * turn the run belongs to, which pauses while the user is asked (`null`: none).
+   * turn the run belongs to, which pauses while the user is asked (`null`: none);
+   * `runId` names the run, so a thin client's panel run keeps its prompt across a window crash.
    */
   requestModelConsent(
     models: ArtifactMissingModel[],
     onProgress?: () => void,
     conversationKey?: string | null,
+    runId?: string,
   ): Promise<boolean>
   ensureOvmsImageReady(
     modelId: string,
@@ -280,7 +282,12 @@ export async function prepareRunModels(
   if (missing.length === 0) return { state: 'ready' }
   onAsk()
   try {
-    const approved = await runnerDeps.requestModelConsent(missing, undefined, conversationKey)
+    const approved = await runnerDeps.requestModelConsent(
+      missing,
+      undefined,
+      conversationKey,
+      payload.runId,
+    )
     return approved ? { state: 'ready' } : { state: 'declined' }
   } catch (error) {
     return { state: 'failed', error: `Model download failed: ${extractMessage(error)}` }
@@ -982,6 +989,7 @@ async function driveRun(run: ActiveRun, deps: ArtifactRunnerDeps): Promise<void>
         missing,
         () => armIdleTimeout(run),
         run.payload.conversationKey,
+        run.payload.runId,
       )
       if (!approved) {
         cancelRun(run)

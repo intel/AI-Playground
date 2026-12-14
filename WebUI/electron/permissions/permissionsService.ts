@@ -13,6 +13,7 @@ import {
   revokePermissionGrant,
 } from '../persist/grantsStore'
 import { requestPermissionsPrompt } from './promptAdapter'
+import type { RendererActor } from '../kernel/rendererSinks'
 import { awaitUser, pauseForUser, userWaitOwner } from '../kernel/userWait'
 import { downloadPauseReason } from './pauseReason'
 
@@ -34,6 +35,10 @@ export type RequestDownloadOptions = {
    * it is for no turn at all (a panel run), so it is never attributed to one.
    */
   conversationKey?: string | null
+  /** The media run the download is for; it names a panel run, which has no turn. */
+  runId?: string
+  /** The remote renderer that asked, which shows the prompt too. */
+  caller?: RendererActor
   /** The turn ended: drop the question, or stop waiting on its Model Download. */
   signal?: AbortSignal
 }
@@ -61,6 +66,8 @@ export async function requestDownloadConsent(
         onProgress: options.onProgress,
         onAnswered: answered,
         conversationKey: owner,
+        runId: options.runId,
+        caller: options.caller,
         signal: options.signal,
       },
     )
@@ -69,10 +76,10 @@ export async function requestDownloadConsent(
   }
 }
 
-export async function requestVramWarningConsent(req: {
-  presetName: string
-  message: string
-}): Promise<boolean> {
+export async function requestVramWarningConsent(
+  req: { presetName: string; message: string },
+  caller?: RendererActor,
+): Promise<boolean> {
   const key = vramWarningGrantKey(req.presetName)
   if (await hasPermissionGrant(key)) return true
   const owner = userWaitOwner()
@@ -81,7 +88,7 @@ export async function requestVramWarningConsent(req: {
     () =>
       requestPermissionsPrompt<{ confirmed: boolean; remember: boolean }>(
         { kind: 'vram-warning', presetName: req.presetName, message: req.message },
-        { conversationKey: owner },
+        { conversationKey: owner, caller },
       ),
     { kind: 'vram-warning', summary: req.presetName },
   )
