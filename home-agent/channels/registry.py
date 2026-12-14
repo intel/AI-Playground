@@ -23,7 +23,6 @@ CHANNELS: dict[ChannelKind, Channel] = {
     "telegram": TelegramChannel(_BASE_DIR),
     "slack": SlackChannel(_BASE_DIR),
     "local-web": LocalWebChannel(_BASE_DIR),
-    # "discord": DiscordChannel(_BASE_DIR),  # follow-up PR
 }
 
 

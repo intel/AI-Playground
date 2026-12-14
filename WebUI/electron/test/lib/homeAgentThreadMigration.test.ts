@@ -52,7 +52,6 @@ describe('migrating Home Agent threads from the window', () => {
     expect(d.setChannelSession.mock.calls).toEqual([
       ['telegram', 'session-2'],
       ['slack', 'session-2'],
-      ['discord', 'session-2'],
       ['local-web', 'session-2'],
     ])
   })

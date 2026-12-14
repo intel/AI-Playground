@@ -30,11 +30,9 @@ export {
 } from '@/lib/comfyWorkflow'
 import type { PresetRequirementsData } from './dialogs'
 import { getMissingComfyuiBackendModels } from './imageGenerationUtils'
-import { requestDownload } from '@/assets/js/permissions/permissions'
 import { imageUrlToDataUri, saveImageToMediaInput } from '@/lib/utils'
 import { referenceSlotToFill } from '@/lib/referenceImageFit'
 import { defaultReferenceSlots } from '@/lib/sessionDefaultInputs'
-import { withTraceSpan } from '@/lib/laminarSpans'
 import { turnQueuedLabel } from '@/lib/queueActivityProjection'
 import {
   runArtifact,
@@ -1093,27 +1091,6 @@ export const useImageGenerationPresets = defineStore('imageGenerationPresets', (
     return getMissingModelsFor(activePreset.value)
   }
 
-  async function ensureModelsAreAvailableFor(preset: Preset | null): Promise<void> {
-    // Avoid the `new Promise(async (resolve, reject) => ...)` antipattern:
-    // an exception inside an async executor becomes an unhandled rejection
-    // and the outer promise never settles. Now that getMissingModels() can
-    // throw (when a required model is unavailable), this matters.
-    const downloadList = await getMissingModelsFor(preset)
-    if (downloadList.length === 0) return
-    // Traced only when something is actually missing: a `models.download` span
-    // in a trace means multi-GB files were fetched before generating, which is
-    // usually the reason a first run took so much longer than the next.
-    return withTraceSpan('models.download', () => requestDownload(downloadList), {
-      attributes: {
-        'aipg.models': downloadList.map((model) => model.repo_id).join(', ') || undefined,
-      },
-    })
-  }
-
-  async function ensureModelsAreAvailable(): Promise<void> {
-    return ensureModelsAreAvailableFor(activePreset.value)
-  }
-
   /**
    * Validates all requirements for a preset (backend, custom nodes, Python
    * packages, models) without making it the active preset.
@@ -1453,8 +1430,6 @@ export const useImageGenerationPresets = defineStore('imageGenerationPresets', (
     resetActivePresetSettings,
     getMissingModels,
     getMissingModelsFor,
-    ensureModelsAreAvailable,
-    ensureModelsAreAvailableFor,
     validatePresetRequirements,
     validatePresetRequirementsFor,
     formatRequirementsForDialog,

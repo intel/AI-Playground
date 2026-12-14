@@ -10,7 +10,7 @@ vi.mock('electron', () => ({
 
 const CONFIG = JSON.stringify({ projectApiKey: 'test-key', baseUrl: 'http://localhost' })
 
-// Tracing is off without the config file, and off means nothing to replay into.
+// Tracing is off without the config file, and off means nothing is registered.
 vi.mock('node:fs', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>
   const original = actual.readFileSync as (file: unknown, ...rest: unknown[]) => unknown
@@ -44,9 +44,18 @@ vi.mock('@lmnr-ai/lmnr', () => ({
   },
 }))
 
-const { handleChatTelemetryEvent, markDelegatedMediaRun } =
+/** The wrapped integration main registers with the AI SDK. */
+let registered: Record<string, (event: unknown) => void> = {}
+vi.mock('ai', () => ({
+  registerTelemetry: (telemetry: Record<string, (event: unknown) => void>) => {
+    registered = telemetry
+  },
+}))
+
+const { markDelegatedMediaRun, registerMainChatTelemetry } =
   await import('../../observability/laminar.ts')
-const { noteSpanEnd, noteSpanStart } = await import('../../observability/laminarSpans.ts')
+const { noteSpanEnd, noteSpanStart } = await import('../../observability/mediaToolSpans.ts')
+await registerMainChatTelemetry()
 
 function mediaToolSpan(spanId: string) {
   return {
@@ -57,7 +66,9 @@ function mediaToolSpan(spanId: string) {
 }
 
 async function startCall(callId: string) {
-  await handleChatTelemetryEvent('onStart', JSON.stringify({ callId }))
+  registered.onStart({ callId })
+  // A delegated start awaits the SDK import before creating its span.
+  await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 describe('delegated AI SDK runs', () => {

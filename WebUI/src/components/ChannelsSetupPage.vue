@@ -238,10 +238,7 @@ const i18n = useI18N().state
 const isEditMode = computed(() => props.embedded === true || wizard.channelsSetupOrigin === 'edit')
 
 const answerableNotices = computed(() =>
-  channelStore.notificationChannels.flatMap((kind) => {
-    const text = answerableNotice(kind)
-    return text ? [{ kind, text }] : []
-  }),
+  channelStore.notificationChannels.map((kind) => ({ kind, text: answerableNotice(kind) })),
 )
 
 function channelName(kind: ChannelKind): string {

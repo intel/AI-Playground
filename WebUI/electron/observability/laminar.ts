@@ -12,20 +12,13 @@ import {
   type InferenceCallStats,
   type InferenceTraceContext,
 } from './laminarAttributes.ts'
-import {
-  handleSpanEvent,
-  isSpanEvent,
-  noteSpanEnd,
-  noteSpanStart,
-  openMediaToolSpan,
-} from './laminarSpans.ts'
+import { noteSpanEnd, noteSpanStart, openMediaToolSpan } from './mediaToolSpans.ts'
 
 // ── Laminar tracing ──────────────────────────────────────────────────────────
 //
 // Observability for the agentic system: one trace per Pi agent run (LLM + tool
 // spans, via the official `@lmnr-ai/pi-extension`) and one per Vercel AI SDK
-// chat call (registered in the renderer, see src/lib/laminarTelemetry.ts). Both
-// export to whichever Laminar instance the config names.
+// chat call. Both export to whichever Laminar instance the config names.
 //
 // The config file is the whole switch: without `laminar.dev.json` or
 // `laminar.localhost.json` beside the app's other external resources nothing is
@@ -34,10 +27,6 @@ import {
 // slow turn on is worth more than one from a developer's laptop — which is why
 // both SDK packages ship, and why the import stays dynamic: a build missing
 // them must lose its traces, not its startup.
-//
-// The renderer needs the same numbers to register its own telemetry, but must
-// not have the project API key compiled into its bundle, so the config is read
-// here and handed over through the `getLaminarConfig` IPC.
 
 const logger = appLoggerInstance
 const LOG_SOURCE = 'laminar'
@@ -58,16 +47,6 @@ const LaminarConfigSchema = z.object({
     .transform((value) => value.replace(/\/+$/, '')),
   httpPort: z.number().int().positive().default(8000),
   grpcPort: z.number().int().positive().default(8001),
-  /**
-   * How much of a recorded message list to keep, in characters (`LMNR_MAX_CHARS`
-   * for the Pi extension). Its default of 20k clips from the *front*, which on
-   * any turn after the first is all system prompt and old history — so the new
-   * user message, at the end, is cut off, and Laminar's transcript (which reads
-   * the prompt out of the LLM span's message list) shows no input at all. Big
-   * enough here for a full agent prompt; each LLM span then carries its own copy,
-   * so a long run costs megabytes of local trace storage.
-   */
-  maxChars: z.number().int().positive().default(1_000_000),
 })
 
 export type LaminarConfig = z.infer<typeof LaminarConfigSchema>
@@ -135,8 +114,6 @@ export async function initLaminarTracing(): Promise<void> {
   try {
     process.env.LMNR_PROJECT_API_KEY = config.projectApiKey
     process.env.LMNR_BASE_URL = config.baseUrl
-    // Read by the Pi extension when it truncates what it records (see maxChars).
-    process.env.LMNR_MAX_CHARS = String(config.maxChars)
     const { Laminar, LaminarSpanProcessor } = await import('@lmnr-ai/lmnr')
     if (!Laminar.initialized()) {
       Laminar.initialize({
@@ -159,9 +136,8 @@ export async function initLaminarTracing(): Promise<void> {
         ) as unknown as NonNullable<Parameters<typeof Laminar.initialize>[0]>['spanProcessor'],
       })
     }
-    // Chat inference runs in this process (step 6), so its AI SDK calls are
-    // traced by registering the integration against the SDK's global registry
-    // here rather than by replaying renderer events over IPC.
+    // Chat inference runs in this process, so its AI SDK calls are traced by
+    // registering the integration against the SDK's global registry.
     await registerMainChatTelemetry()
     logger.info(
       `tracing to ${config.baseUrl}:${config.httpPort} (grpc ${config.grpcPort})`,
@@ -214,13 +190,8 @@ type SpanProcessorHooks = {
 }
 
 /**
- * Laminar's AI SDK integration, living in main on behalf of the renderer.
- *
- * The renderer cannot run the SDK (browser page, `nodeIntegration` off), but AI
- * SDK 7 telemetry is plain data keyed by `callId`, so the renderer forwards its
- * events here and they are replayed into the official integration — which is
- * what maps them to Laminar's span types, `gen_ai.*` attributes and token
- * counts. See src/lib/laminarTelemetry.ts for the sending half.
+ * Laminar's AI SDK integration: maps SDK telemetry events to Laminar's span
+ * types, `gen_ai.*` attributes and token counts.
  */
 let aiSdkTelemetry: Record<string, ((event: unknown) => void) | undefined> | null | undefined
 
@@ -239,12 +210,6 @@ async function chatTelemetry(): Promise<typeof aiSdkTelemetry> {
   }
   return aiSdkTelemetry
 }
-
-/**
- * Event names of our own on the same channel, carrying spans for renderer work
- * that is not a model call at all (laminarSpans.ts). They share the channel
- * with the SDK's events to stay ordered against them.
- */
 
 /** llama.cpp's `timings` object, as the turn engine captures it off a raw chunk. */
 type LlamaCppTimings = {
@@ -273,61 +238,18 @@ let chatTimings: LlamaCppTimings | null = null
 const AI_SDK_CALL_START = 'onStart'
 
 /**
- * Set by a context that declares its run delegated, and consumed by that run's
- * `onStart`. One `streamText` sends one context and fires one `onStart`, so the
- * flag cannot outlive the run it was meant for — which matters because the
- * parent of a delegated run is Pi, in this process, and never sends a context
- * of its own to clear it.
+ * Set by `markDelegatedMediaRun` and consumed by the next run's `onStart`. One
+ * `streamText` fires one `onStart`, so the flag cannot outlive the run it was
+ * meant for — which matters because the parent of a delegated run may be Pi,
+ * which never starts an AI SDK run that would clear it.
  */
 let delegatedRun = false
 
-/**
- * Replay one forwarded AI SDK telemetry event. `payload` is the JSON the
- * renderer serialized (functions and cycles already removed).
- */
-export async function handleChatTelemetryEvent(name: string, payload: string): Promise<void> {
-  if (isSpanEvent(name)) {
-    await handleSpanEvent(name, payload)
-    return
-  }
-  const telemetry = await chatTelemetry()
-  const callback = telemetry?.[name]
-  if (!callback) return
-  try {
-    const event = JSON.parse(payload) as Record<string, unknown>
-    // A serialized Error is a plain object again; the integration only records
-    // an exception properly for a real one.
-    const failure = event.error
-    if (failure && typeof failure === 'object' && 'message' in failure) {
-      const rebuilt = new Error(String((failure as { message?: unknown }).message))
-      rebuilt.stack = String((failure as { stack?: unknown }).stack ?? rebuilt.stack)
-      event.error = rebuilt
-    }
-    // This event ends the LLM span, synchronously, inside the callback — so the
-    // call's speeds have to be handed over first for the processor to stamp.
-    if (name === 'onLanguageModelCallEnd') {
-      recordChatCallStats(chatCallStats(event.performance as CallPerformance | undefined))
-      chatTimings = null
-    }
-    if (name === AI_SDK_CALL_START && delegatedRun) {
-      delegatedRun = false
-      await underMediaToolCall(() => callback(event))
-      return
-    }
-    callback(event)
-  } catch (error) {
-    logger.warn(`dropped chat telemetry event '${name}': ${error}`, LOG_SOURCE)
-  }
-}
-
-// ── Main-side chat turns (step 6) ─────────────────────────────────────────────
+// ── Chat turns ───────────────────────────────────────────────────────────────
 //
-// Chat inference runs in this process, so the AI SDK's telemetry events fire
-// here and the integration is registered against the SDK's global registry
-// instead of being replayed over IPC. The wrapper repeats what the replay path
-// did: call stats and llama.cpp's timings reach the stamping processor before
-// the call's span ends, and a run marked delegated starts inside the open
-// media tool span.
+// The integration is wrapped so that call stats and llama.cpp's timings reach
+// the stamping processor before the call's span ends, and a run marked
+// delegated starts inside the open media tool span.
 
 /** The turn context a main-side run (engine turn, nested media run) stamps spans with. */
 export function noteMainChatTurnContext(context: unknown): void {
@@ -392,13 +314,13 @@ export async function registerMainChatTelemetry(): Promise<void> {
 /**
  * Create a delegated run's top-level span inside the media tool call it serves.
  *
- * The media specialist (assets/js/agents/mediaAgent.ts) is a nested AI SDK run
+ * The media specialist (electron/chat/mediaAgentRunner.ts) is a nested AI SDK run
  * inside a `media` tool call of the parent turn, and it is where the two model
  * calls around a generation happen: one to pick the workflow and write the
  * prompt, one to report what came back. Laminar's integration reads their
- * parent off the OpenTelemetry context, which nothing sets here — so they
- * formed a trace of their own, beside the trace holding the generation they
- * asked for. `withSpan` puts the tool span on the context for exactly the
+ * parent off the OpenTelemetry context, which nothing sets here — so left alone
+ * they would form a trace of their own, beside the trace holding the generation
+ * they asked for. `withSpan` puts the tool span on the context for exactly the
  * statement that creates the span, and the association properties it carries
  * (Pi's session id, the trace metadata) come along.
  */

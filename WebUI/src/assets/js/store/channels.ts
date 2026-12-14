@@ -102,14 +102,12 @@ export const useChannels = defineStore('channels', () => {
   const channelPrefs = reactive<Record<ChannelKind, ChannelPrefs>>({
     telegram: emptyPrefs(),
     slack: emptyPrefs(),
-    discord: emptyPrefs(),
     'local-web': emptyPrefs(),
   })
   // Secrets stay out of the kernel stream; the setup screens read them from the saved config.
   const channels = reactive<Record<ChannelKind, ChannelRuntimeState>>({
     telegram: emptyRuntimeState('telegram'),
     slack: emptyRuntimeState('slack'),
-    discord: emptyRuntimeState('discord'),
     'local-web': emptyRuntimeState('local-web'),
   })
 
@@ -136,7 +134,6 @@ export const useChannels = defineStore('channels', () => {
   const adapters: Record<ChannelKind, ChannelAdapter | null> = {
     telegram: createTelegramAdapter(),
     slack: createSlackAdapter(),
-    discord: null,
     'local-web': createLocalWebAdapter(),
   }
 

@@ -10,7 +10,7 @@ Kept here rather than in `web_api.py` so the contract sits with the channels,
 dispatch happens against a known set instead of probing attribute names, and both
 can be tested without importing Flask.
 
-MUST stay in sync with the action union in `ChannelAdapter` / `preload.ts`.
+MUST stay in sync with the `channel:send` row in `WebUI/src/types/ipcChannels.ts`.
 """
 
 from __future__ import annotations

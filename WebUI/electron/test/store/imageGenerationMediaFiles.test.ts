@@ -55,10 +55,6 @@ vi.mock('@/lib/utils', () => ({
   saveImageToMediaInput: vi.fn(async () => 'aipg-media://media/input/copied.png'),
 }))
 
-vi.mock('@/lib/laminarSpans', () => ({
-  withTraceSpan: vi.fn((_name: string, fn: () => unknown) => fn()),
-}))
-
 vi.mock('@/assets/js/artifact/runArtifact', () => ({
   runArtifact: vi.fn(async () => ({ status: 'completed' })),
 }))

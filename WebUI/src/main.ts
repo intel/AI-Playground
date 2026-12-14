@@ -31,7 +31,6 @@ import { useTextInference } from './assets/js/store/textInference'
 import { usePresets } from './assets/js/store/presets'
 import { useProductMode } from './assets/js/store/productMode'
 import { useBackendServices } from './assets/js/store/backendServices'
-import { initLaminarTelemetry } from './lib/laminarTelemetry'
 import { initDebugSettings } from './assets/js/store/debugSettings'
 import { startMediaRequestBridge } from './assets/js/artifact/mediaRequestBridge'
 import { startChatAskBridge } from './assets/js/chat/chatAskBridge'
@@ -54,9 +53,6 @@ import { isEphemeralSession, pickSharedUseOptions } from './lib/sharedUsePolicy'
 const [settings, initialPage] = await Promise.all([
   window.electronAPI.getDemoModeSettings(),
   window.electronAPI.getInitialPage(),
-  // Before the first inference: AI SDK 7 takes its telemetry integration once,
-  // and a call made earlier would go untraced.
-  initLaminarTelemetry(),
   // Before the first preset list is built: it decides whether the dev-only test
   // model and dummy workflows are in it.
   initDebugSettings(),

@@ -42,7 +42,6 @@ function registry() {
     mediaDir: String.raw`C:\AI Playground\media`,
     getLocalPathFromAipgMediaUrl: () => injectedPath,
     externalRes: '',
-    handleChatTelemetryEvent: vi.fn() as never,
     setVerboseAgentLogging: vi.fn() as never,
   })
 }
@@ -92,7 +91,6 @@ describe('openImageInFolder', () => {
       mediaDir: String.raw`C:\AI Playground\media`,
       getLocalPathFromAipgMediaUrl: () => null,
       externalRes: '',
-      handleChatTelemetryEvent: vi.fn() as never,
       setVerboseAgentLogging: vi.fn() as never,
     })
 
@@ -116,7 +114,6 @@ describe('media file actions on a thin client', () => {
       getLocalPathFromAipgMediaUrl: () => String.raw`C:\AI Playground\media\castle.png`,
       thinClientMediaCopy: async () => copyPath,
       externalRes: '',
-      handleChatTelemetryEvent: vi.fn() as never,
       setVerboseAgentLogging: vi.fn() as never,
     })
   }

@@ -285,14 +285,12 @@ export function answerRouterCopy(): AnswerRouterCopy {
   return copy ? withEnglishFill(copy) : ENGLISH
 }
 
-/** The `/help` line for `kind`, or null where agents cannot be answered. */
-export function answerHelpLine(kind: ChannelKind): string | null {
-  const gesture = answerGesture(kind)
-  return gesture ? answerRouterCopy()[GESTURE_WORDING[gesture].help] : null
+/** The `/help` line for `kind`. */
+export function answerHelpLine(kind: ChannelKind): string {
+  return answerRouterCopy()[GESTURE_WORDING[answerGesture(kind)].help]
 }
 
-/** The setup screen's note on answering agents over `kind`, or null where they cannot be. */
-export function answerableNotice(kind: ChannelKind): string | null {
-  const gesture = answerGesture(kind)
-  return gesture ? answerRouterCopy()[GESTURE_WORDING[gesture].notice] : null
+/** The setup screen's note on answering agents over `kind`. */
+export function answerableNotice(kind: ChannelKind): string {
+  return answerRouterCopy()[GESTURE_WORDING[answerGesture(kind)].notice]
 }

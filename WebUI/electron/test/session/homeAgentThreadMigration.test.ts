@@ -102,7 +102,7 @@ async function sessionTitled(title: string) {
   return found
 }
 
-const ALL_CHANNELS = ['telegram', 'slack', 'discord', 'local-web']
+const ALL_CHANNELS = ['telegram', 'slack', 'local-web']
 
 beforeAll(async () => {
   dirs.root = await fs.mkdtemp(path.join(os.tmpdir(), 'aipg-home-agent-threads-'))

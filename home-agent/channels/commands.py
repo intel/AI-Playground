@@ -7,15 +7,8 @@ class of bug where a command worked in the router but was never registered
 with Telegram or Slack).
 
 This list only governs how a *transport* recognizes a slash command and what
-raw text it forwards. Two further, TypeScript-side touch-points are NOT covered
-here and must be kept in sync by hand — see AGENTS.md "Channel slash
-commands" for the full checklist:
-
-  * the router's command table in `WebUI/src/assets/js/store/channels/`
-    (`channelCommands.ts`, `channelSessions.ts`, `channelAgents.ts`: the behavior
-    and the `/help` text), and
-  * the Slack app manifest in `WebUI/src/components/SlackSetupSteps.vue`
-    (`slash_commands`), which the user copies into Slack.
+raw text it forwards. The router, the /help wording, the Slack manifest and the
+LAN chat menu are kept in sync by hand — see the checklist in docs/channels.md.
 """
 
 from __future__ import annotations

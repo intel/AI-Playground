@@ -1612,13 +1612,6 @@ export const CHANNELS = {
     args: [] as unknown as readonly [string, string],
     result: null as unknown as IpcMutationResult,
   },
-  /** Laminar tracing settings (external/laminar.dev.json), or null when tracing is off. */
-  getLaminarConfig: {
-    kind: 'invoke',
-    owner: 'main',
-    args: [] as const,
-    result: null as unknown as LaminarConfig | null,
-  },
   /** The newest GPU/host memory sample, collected on demand if the sampler has none yet. */
   getComputeMetrics: {
     kind: 'invoke',
@@ -1932,12 +1925,6 @@ export const CHANNELS = {
     kind: 'send',
     owner: 'main',
     args: [] as unknown as readonly [boolean],
-  },
-  /** Forward one serialized Laminar telemetry event to main's tracing half. */
-  laminarTelemetryEvent: {
-    kind: 'send',
-    owner: 'main',
-    args: [] as unknown as readonly [string, string],
   },
   /** The In-flight Work only the window knows (Agent Runs, Trial Runs); replaces the last report. */
   'lifecycle:reportWork': {

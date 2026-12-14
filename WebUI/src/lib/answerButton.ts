@@ -47,7 +47,7 @@ export const GESTURE_WORDING: Record<AnswerGesture, GestureWording> = {
 /** How a channel answers an agent's message, and how a send there names the message it replies to. */
 type ChannelAnswering = {
   /** `button`: the 💬 Answer button (LAN chat's composer chip); `thread`: replying in its thread; `reply`: replying to the message. */
-  gesture: AnswerGesture | null
+  gesture: AnswerGesture
   replyKey: string
   /** The LAN page's chip names the session, so its button carries the title. */
   buttonCarriesTitle: boolean
@@ -88,17 +88,9 @@ export const CHANNEL_ANSWERING: Record<ChannelKind, ChannelAnswering> = {
     typing: 'stops',
     streaming: 'taken-over',
   },
-  discord: {
-    gesture: null,
-    replyKey: 'reply_to',
-    buttonCarriesTitle: false,
-    sendsAsPost: false,
-    typing: null,
-    streaming: 'draft',
-  },
 }
 
-export function answerGesture(kind: ChannelKind): AnswerGesture | null {
+export function answerGesture(kind: ChannelKind): AnswerGesture {
   return CHANNEL_ANSWERING[kind].gesture
 }
 

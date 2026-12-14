@@ -19,7 +19,7 @@ import { spawnBackend } from '../install/processLifecycle.ts'
 // copy avoids the renderer-side store importing electron types and vice
 // versa; the contract is small enough that drift is easy to spot.
 
-type ChannelKind = 'telegram' | 'slack' | 'discord' | 'local-web'
+type ChannelKind = 'telegram' | 'slack' | 'local-web'
 
 type EncryptedField = { type: string; data: number[] }
 
@@ -93,13 +93,11 @@ type ChannelSendPayload = Record<string, unknown>
 const SECRET_FIELDS: Record<ChannelKind, string[]> = {
   telegram: ['token'],
   slack: ['botToken', 'appToken'],
-  discord: ['botToken'],
   'local-web': ['password'],
 }
 const PUBLIC_FIELDS: Record<ChannelKind, string[]> = {
   telegram: ['chatId'],
   slack: ['userId'],
-  discord: ['userId'],
   'local-web': ['port', 'allowLan', 'sessionId'],
 }
 /** Secrets that are user-chosen passphrases rather than machine-issued tokens.
@@ -110,7 +108,6 @@ const PUBLIC_FIELDS: Record<ChannelKind, string[]> = {
 const PASSPHRASE_FIELDS: Record<ChannelKind, string[]> = {
   telegram: [],
   slack: [],
-  discord: [],
   'local-web': ['password'],
 }
 

@@ -4,6 +4,5 @@ import type { ChannelKind } from '@/assets/js/store/channels/types'
 export const CHANNEL_NAMES: Record<ChannelKind, string> = {
   telegram: 'Telegram',
   slack: 'Slack',
-  discord: 'Discord',
   'local-web': 'LAN chat',
 }

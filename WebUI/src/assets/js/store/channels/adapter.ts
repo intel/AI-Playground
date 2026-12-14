@@ -1,6 +1,6 @@
 // Channel adapter contract + small shared helpers.
 //
-// Each chat-platform (Telegram, Slack, Discord) ships its own
+// Each chat-platform (Telegram, Slack, LAN chat) ships its own
 // `create<Kind>Adapter()` factory returning a `ChannelAdapter`. The store
 // only ever talks to the adapter — never platform-specific IPC.
 
@@ -37,7 +37,7 @@ export type ReplyRequest = { placeholder: string; answerLabel: string; answerTit
 /** Channel-agnostic adapter surface — see telegramAdapter.ts / slackAdapter.ts
  *  for concrete implementations. Every method that produces a string is
  *  responsible for delivering channel-native output (HTML for Telegram,
- *  mrkdwn for Slack, plain text + embeds for Discord).
+ *  mrkdwn for Slack).
  */
 export type ChannelAdapter = {
   kind: ChannelKind

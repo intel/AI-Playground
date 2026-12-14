@@ -5,15 +5,13 @@
 
 import z from 'zod'
 
-export const ChannelKindSchema = z.enum(['telegram', 'slack', 'discord', 'local-web'])
+export const ChannelKindSchema = z.enum(['telegram', 'slack', 'local-web'])
 
 export type ChannelKind = z.infer<typeof ChannelKindSchema>
 
 /** Persistent per-channel config. Each variant is keyed by `kind` so the
  *  generic IPC dispatcher can route to the right `safeStorage` blob without
- *  caring about field shape. Discord is reserved here ahead of time so the
- *  follow-up PR slots in by extending the discriminated union, not editing the
- *  generic store/IPC plumbing. */
+ *  caring about field shape. */
 export type TelegramChannelConfig = { kind: 'telegram'; token: string; chatId: string }
 export type SlackChannelConfig = {
   kind: 'slack'
@@ -21,10 +19,6 @@ export type SlackChannelConfig = {
   appToken: string
   userId: string
 }
-// Discord placeholder — concrete shape lands with the discord channel module.
-// Marked optional so callers can build `{ kind: 'discord' }` without filling
-// fields they don't have yet.
-export type DiscordChannelConfig = { kind: 'discord'; botToken?: string; userId?: string }
 // Local web chat served by the Python backend. `password` gates browser access;
 // `port`/`allowLan` control the bind; `sessionId` is the (constant) identity.
 export type LocalWebChannelConfig = {
@@ -35,8 +29,7 @@ export type LocalWebChannelConfig = {
   sessionId: string
 }
 
-export type ChannelConfig =
-  TelegramChannelConfig | SlackChannelConfig | DiscordChannelConfig | LocalWebChannelConfig
+export type ChannelConfig = TelegramChannelConfig | SlackChannelConfig | LocalWebChannelConfig
 
 /** Pure, dependency-free description of a channel's config shape. Keeping this
  *  here (rather than in the renderer registry, which pulls in Vue components
@@ -53,7 +46,6 @@ export type ChannelFieldSpec = {
 export const CHANNEL_FIELD_SPEC: Record<ChannelKind, ChannelFieldSpec> = {
   telegram: { requiredSecrets: ['token'], identityField: 'chatId' },
   slack: { requiredSecrets: ['botToken', 'appToken'], identityField: 'userId' },
-  discord: { requiredSecrets: ['botToken'], identityField: 'userId' },
   'local-web': { requiredSecrets: ['password'], identityField: 'sessionId' },
 }
 
@@ -114,7 +106,7 @@ export type RemoteAudio = { mime: string; data_base64: string }
 export type RemoteDocument = { filename: string; mime: string; data_base64: string }
 
 /** Single keyboard button rendered by the adapter (Block Kit action, Telegram
- *  inline keyboard button, Discord component button, …). */
+ *  inline keyboard button, LAN chat button). */
 export type KeyboardButton = { text: string; callbackData: string }
 
 /** Inbound queue item the python backend produces and the renderer drains. */

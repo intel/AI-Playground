@@ -101,15 +101,6 @@ type LocalSettings = import('./lib/sharedUsePolicy').SharedUseOptions & {
   allowPlaintextSecretStorage?: boolean
 }
 
-/** Mirrors electron/observability/laminar LaminarConfigSchema (renderer copy for IPC typing). */
-type LaminarConfig = {
-  projectApiKey: string
-  /** Scheme and host only — the SDK takes the ports separately. */
-  baseUrl: string
-  httpPort: number
-  grpcPort: number
-}
-
 type DeviceCategory = 'dgpu' | 'igpu' | 'npu' | 'cpu' | 'unknown'
 
 type GpuHardwareDevice = {

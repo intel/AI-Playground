@@ -38,7 +38,6 @@ const EDIT_INTERVAL_MS: Record<ChannelKind, number> = {
   telegram: 1000,
   slack: 1200,
   'local-web': 250,
-  discord: 1000,
 }
 
 // Telegram drops a draft it has not heard about for 30 s.

@@ -58,7 +58,7 @@ export function createChannelStartPrompts(deps: ChannelStartPromptDeps) {
     meta?: InboundMeta,
   ): Promise<void> {
     const wording = copy()
-    const gesture = GESTURE_WORDING[answerGesture(adapter.kind) ?? 'reply']
+    const gesture = GESTURE_WORDING[answerGesture(adapter.kind)]
     const text =
       'sessionRef' in session
         ? fillTemplate(wording[gesture.request], { name: agent.name, title: port.label(session) })

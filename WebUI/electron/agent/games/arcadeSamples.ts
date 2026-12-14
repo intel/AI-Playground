@@ -69,14 +69,6 @@ function sampleSlugs(source: string): string[] {
 }
 
 /**
- * Copy the bundled samples into `<root>/_arcade-samples/`, returning the folder
- * names that made it, in bundle order. Existing copies are overwritten, so an app
- * update refreshes a sample the next time the arcade is opened.
- *
- * `samplesRoot` is the bundle to install from: omitted it resolves to the app's
- * own, and `null` installs nothing.
- */
-/**
  * Sample slugs the user took out of the arcade.
  *
  * It cannot be `published: false` on the installed copy: every arcade write
@@ -108,6 +100,14 @@ export function setSampleHidden(root: string, slug: string, hidden: boolean): vo
   )
 }
 
+/**
+ * Copy the bundled samples into `<root>/_arcade-samples/`, returning the folder
+ * names that made it, in bundle order. Existing copies are overwritten, so an app
+ * update refreshes a sample the next time the arcade is opened.
+ *
+ * `samplesRoot` is the bundle to install from: omitted it resolves to the app's
+ * own, and `null` installs nothing.
+ */
 export function installArcadeSamples(root: string, samplesRoot?: string | null): string[] {
   const source = samplesRoot === undefined ? bundleDir() : samplesRoot
   if (!source || !fs.existsSync(source)) return []

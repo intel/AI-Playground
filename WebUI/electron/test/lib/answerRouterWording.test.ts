@@ -14,10 +14,6 @@ describe('answering wording per channel', () => {
     )
   })
 
-  it('has no answering line on a channel agents cannot be answered on', () => {
-    expect(answerHelpLine('discord')).toBeNull()
-  })
-
   it('describes the gesture of the channel being set up', () => {
     expect(answerableNotice('telegram')).toBe(
       'Sessions marked "Reachable from Channels" can message you here. To answer one, reply to its message. Plain messages go to your Channel Session.',
@@ -28,6 +24,5 @@ describe('answering wording per channel', () => {
     expect(answerableNotice('local-web')).toBe(
       'Sessions marked "Reachable from Channels" can message you here. To answer one, tap 💬 Answer. Plain messages go to your Channel Session.',
     )
-    expect(answerableNotice('discord')).toBeNull()
   })
 })

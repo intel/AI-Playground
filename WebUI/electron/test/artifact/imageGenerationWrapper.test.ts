@@ -118,9 +118,6 @@ vi.mock('@/lib/utils', () => ({
   imageUrlToDataUri: vi.fn(async (source: string) => source),
   saveImageToMediaInput: vi.fn(async (dataUri: string) => dataUri),
 }))
-vi.mock('@/lib/laminarSpans', () => ({
-  withTraceSpan: (_name: string, fn: () => unknown) => fn(),
-}))
 vi.mock('@/assets/js/imageGenerationUtils', () => ({
   getMissingComfyuiBackendModels: vi.fn(async () => []),
 }))

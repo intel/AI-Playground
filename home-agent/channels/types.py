@@ -7,11 +7,10 @@ to spot a contract drift between renderer and backend.
 
 from typing import Literal, TypedDict
 
-ChannelKind = Literal["telegram", "slack", "discord", "local-web"]
+ChannelKind = Literal["telegram", "slack", "local-web"]
 ALL_CHANNEL_KINDS: tuple[ChannelKind, ...] = (
     "telegram",
     "slack",
-    "discord",
     "local-web",
 )
 
@@ -26,12 +25,6 @@ class SlackConfig(TypedDict, total=False):
     kind: ChannelKind  # "slack"
     botToken: str
     appToken: str
-    userId: str
-
-
-class DiscordConfig(TypedDict, total=False):
-    kind: ChannelKind  # "discord"
-    botToken: str
     userId: str
 
 

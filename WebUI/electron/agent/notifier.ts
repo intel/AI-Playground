@@ -558,7 +558,6 @@ const CAPTION_MAX_CHARS: Record<ChannelKind, number> = {
   telegram: 1024,
   slack: Infinity,
   'local-web': Infinity,
-  discord: 2000,
 }
 
 /** The text captions the first attachment, or goes alone first when too long or the first takes no caption. */

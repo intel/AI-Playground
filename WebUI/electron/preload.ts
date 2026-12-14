@@ -182,13 +182,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateModelPaths: (modelPaths: ModelPaths) => invoke('updateModelPaths', modelPaths),
   restorePathsSettings: () => invoke('restorePathsSettings'),
   loadModels: () => invoke('loadModels'),
-  getLaminarConfig: () => invoke('getLaminarConfig'),
   getComputeMetrics: () => invoke('getComputeMetrics'),
   getComputeMetricsDiagnostics: () => invoke('getComputeMetricsDiagnostics'),
   onComputeMetricsUpdate: (callback: (snapshot: ComputeSnapshot) => void) =>
     onRaw('computeMetricsUpdate', callback),
-  laminarTelemetryEvent: (name: string, payload: string) =>
-    send('laminarTelemetryEvent', name, payload),
   zoomIn: () => invoke('zoomIn'),
   zoomOut: () => invoke('zoomOut'),
   getDownloadedGGUFLLMs: () => invoke('getDownloadedGGUFLLMs'),
@@ -597,7 +594,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
         invoke('channels:localWeb:getUrls', port, allowLan),
     },
     // Channel-agnostic dispatcher. Every method is keyed by ChannelKind
-    // (`'telegram'` | `'slack'` | `'discord'` | `'local-web'`) so adding a new
+    // (`'telegram'` | `'slack'` | `'local-web'`) so adding a new
     // platform requires zero edits here — only a new entry in the renderer-side
     // channel registry and a Python channel module.
     saveConfig: (kind: ChannelKind, config: Record<string, string>) =>

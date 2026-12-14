@@ -24,7 +24,6 @@ const UPLOAD_LIMIT_BYTES: Record<ChannelKind, number> = {
   telegram: 50 * MB,
   slack: 1024 * MB,
   'local-web': 50 * MB,
-  discord: 10 * MB,
 }
 
 /** A document, or any file a turn created, is sent up to this size, which every channel accepts. */

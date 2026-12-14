@@ -767,8 +767,7 @@ export function createAnswerRouter(deps: AnswerRouterDeps): AnswerRouter {
       describe: (wording) => wording.helpHelp,
       run: async ({ adapter, meta }) => {
         const wording = copy()
-        const gesture = answerGesture(adapter.kind)
-        const answering = gesture ? wording[GESTURE_WORDING[gesture].help] : null
+        const answering = wording[GESTURE_WORDING[answerGesture(adapter.kind)].help]
         await tell(adapter, helpText(commands(), wording, answering), meta)
       },
     }

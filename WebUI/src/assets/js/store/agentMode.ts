@@ -1079,7 +1079,7 @@ export const useAgentMode = defineStore(
       // The permissions layer owns the prompt (the shared download modal, or
       // the in-channel question on a Channel turn), so the agent
       // store does not touch the dialog store directly — the same seam chat
-      // and media use (AGENTS.md: "Report through the sink, not directly").
+      // and media use (AGENTS.md, "Error Handling").
       try {
         await requestDownload(missing)
         return { status: 'ready' }

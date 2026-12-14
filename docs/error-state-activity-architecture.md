@@ -1,226 +1,221 @@
-# Error, State & Activity Architecture
+# Errors, Generation State, Activities & Permissions
 
-This document describes the cross-cutting primitives that the AI Playground desktop UI uses to
-handle **errors**, **lifecycle/generation state**, and **long-running activity/progress**. These were
-introduced to replace ad-hoc, per-call-site flags and toasts that had accreted over time and caused
-inconsistent UX (different wordings, uncaught failures, silent waits, stuck spinners).
+> Keep current: when you change behavior described here, update this file in the same commit.
 
-The guiding idea is **convergence**: each cross-cutting concern has a single typed model and a single
-sink/source of truth, every producer reports into it, and the UI reads from it. New features plug in
-by producing into these sinks rather than inventing their own state.
+One typed model and one sink per concern; producers report in, the UI reads. Paths are under
+`WebUI/`.
 
-All paths below are relative to `WebUI/src/`.
+## Error model
 
----
+`AppError` (`src/assets/js/errors/types.ts`): `code`, `category`, `severity`
+(`info | warning | error | fatal`), `surface` (`toast | inline | modal | silent`), `userMessage`,
+`technicalMessage`, `context`, `recoverable`, `action?`, `cause?`, `timestamp`. Helpers in
+`src/assets/js/errors/appError.ts`: `createAppError`, `isAppError`, `toAppError` (coerce any caught
+value), `extractMessage`, `serializeAppError` / `deserializeAppError`, and the cancellation trio
+`createCancellation` / `isCancellation` / `rethrowCancellationAs`.
 
-## 1. Error model + sink
+- Branded with a plain `__isAppError: true` literal, which `isAppError` checks; across IPC it
+  travels as the unbranded `SerializedAppError` and is rebuilt by `deserializeAppError`.
+- `toAppError` returns an `AppError` it is handed as is (a copy only when `defaults` carry `context`) — a typed error
+  from deep down keeps its code and message, and its identity drives de-duplication.
+- Every new well-defined failure gets a stable `code` (`<area>/<what>`) and a short actionable
+  `userMessage`; detail goes in `technicalMessage` — the user sees one string, logs see the rest.
+- A user's cancel is `createCancellation()` (`user/cancelled`, `info`, `silent`; logged at debug,
+  test with `isCancellation`) — declining a download is not a failure, so it must never toast.
 
-### Model
+## Error sink
 
-- [`assets/js/errors/types.ts`](../WebUI/src/assets/js/errors/types.ts) — the `AppError` type:
-  `code`, `category`, `severity`, `surface`, `userMessage`, `technicalMessage`, `context`,
-  `recoverable`, `action?`, `cause?`, `timestamp`. It is branded with a plain `__isAppError: true`
-  literal (not a `Symbol`) so it survives structured-clone / IPC serialization. `SerializedAppError`
-  is the IPC-safe subset.
-- [`assets/js/errors/appError.ts`](../WebUI/src/assets/js/errors/appError.ts) — helpers:
-  - `createAppError(input)` — build a typed error with sensible defaults.
-  - `isAppError(value)` — brand check.
-  - `toAppError(value, defaults?)` — coerce anything caught (Error, string, IPC failure, AppError)
-    into an `AppError`, filling only the gaps the producer left blank.
-  - `extractMessage(value)` — best-effort human message from any thrown value.
-  - `serializeAppError` / `deserializeAppError` — cross the IPC boundary.
+`useErrors().report(value, defaults?)` (`src/assets/js/store/errors.ts`) is the only place the
+renderer surfaces errors: normalize via `toAppError` → skip if already handled → record in
+`recentErrors` / `lastError` → log → surface. It returns the `AppError`, so `throw errors.report(e)`
+both surfaces and propagates.
 
-`ErrorCategory` = `backend | inference | generation | setup | channel | validation | model | unknown`
-(`model` covers model files on disk: scanning, revealing and deleting them).
-`ErrorSurface` = `toast | inline | modal | silent` (how the sink presents it; defaults derive from
-`severity`).
+- Never call `toast.error` or rely on bare `console.error` for an error path — one policy keeps the
+  same failure looking the same everywhere.
+- De-duplication is by instance (`WeakSet<AppError>`) — a reported-then-rethrown error caught again
+  higher up, or resurfacing as an unhandled rejection, is not shown twice.
+- `surface`: `toast` shows it; `inline` and `silent` show nothing (the caller renders it, or it is
+  background work such as Channel traffic); `modal` falls back to toast. Default is `toast`.
+- Global capture in `src/main.ts` (Vue `app.config.errorHandler`, `unhandledrejection`,
+  `window` `error`) feeds the sink — nothing falls through silently.
+- Main-process failures cross the kernel stream as `error` events (`emitFailure` / `emitError` in
+  `electron/kernel/kernelBus.ts`), projected into the sink by `src/lib/kernelLedgerProjection.ts` —
+  main has no toast of its own.
 
-### Sink
+## IPC and Python failure shapes
 
-- [`store/errors.ts`](../WebUI/src/assets/js/store/errors.ts) (`useErrors`) is the **only** place
-  errors are surfaced. `report(value, overrides?)`:
-  1. normalizes via `toAppError`,
-  2. records into `recentErrors`,
-  3. logs (`console.error` + structured),
-  4. de-duplicates already-handled errors (tracked in a `WeakSet<AppError>`), and
-  5. surfaces according to `surface` (toast / inline / modal / silent).
-  `report()` returns the `AppError`, so call sites can `throw errors.report(...)` to both surface and
-  propagate.
+- An IPC handler returns what its manifest row declares: raw data, or an envelope `IpcOk | IpcFail`
+  (`IpcMutationResult`, `IpcDataResult<T>`, `IpcOkWith<...>` in `src/types/ipcChannels.ts`) — a
+  failure is a value the renderer must handle, not a rejected promise it may forget.
+- Main builds the failure arm with `ipcFail(e)` / `ipcErrorText(e)` (`electron/kernel/typedIpc.ts`);
+  the renderer turns `success: false` into an `AppError` through the sink.
+- Python backends answer `{"code": 0, "data": ...}` on success and `{"code": -1, "message": ...}` on
+  error.
 
-### Global capture
+## App boot state machine
 
-[`main.ts`](../WebUI/src/main.ts) wires the last-resort capture into the sink so nothing falls
-through silently:
-- `app.config.errorHandler` (Vue render/setup errors),
-- `window.addEventListener('unhandledrejection', …)`,
-- `window.addEventListener('error', …)`.
+`globalSetup.loadingState`: `verifyBackend → setupWizard → loading → running | failed`. `App.vue`
+renders the screen for the current state.
 
-### Conventions
+- `setupWizard.initialize()` catches any init failure, sets `failed` + `globalSetup.errorMessage`
+  and reports `setup/initialize-failed` as `fatal`, `silent` — the failed screen already shows it.
 
-- Producers attach a stable `code` (e.g. `inference/stream-failed`, `generation/timeout`) and a
-  concise `userMessage`. Verbose detail goes in `technicalMessage`.
-- Background work (e.g. Channel traffic) reports with `surface: 'silent'` so it is
-  recorded/logged without a user toast.
-- Never call `toast.error()` directly from feature code; go through `errors.report()`.
-- User cancellation is not a failure. A deliberate cancel (e.g. closing the model-download dialog)
-  is rejected as a benign, silent `AppError` built with `createCancellation()` (code
-  `user/cancelled` = `CANCELLED_CODE`, `severity: 'info'`, `surface: 'silent'`). The sink logs it at
-  `console.debug` (not `console.error`) and never toasts it. Consumers that care can detect it with
-  `isCancellation(err)` to abort quietly; any uncaught cancel still lands in the global net silently.
+## Generation lifecycle (image / video / 3D)
 
----
+The engine runs in main (`electron/artifact/runner.ts`); the renderer stores are projections of its
+kernel events. One run is active at a time.
 
-## 2. App boot state machine
+**Renderer request** — `runArtifact(request, ctx)` (`src/assets/js/artifact/runArtifact.ts`): one
+resolved `ArtifactRequest` in, one settled `ArtifactResult` (`completed | failed | cancelled` +
+done items) out. It resolves preset and variant via `presets.resolvePresetVariant`, snapshots saved
+inputs, injects the source image, registers queued `MediaItem`s, then submits over `artifact:run`.
 
-The app boot is an explicit FSM, not a pile of booleans:
+- Resolution never switches preset, variant or prompt fields — a tool or Channel generating media
+  must not move the user's UI.
+- A failure with nothing started drops its queued stubs, and an IPC failure settles the items
+  locally — no permanent placeholders.
 
-```
-verifyBackend → manageInstallations → loading → running | failed
-```
+**Main runner** — readiness (backend start, custom-node / pip installs), workflow rewrite, ComfyUI
+submission, the websocket, per-item seeds, cancellation; streams `artifact-phase` / `artifact-item`
+/ `artifact-done` on the kernel bus.
 
-- `globalSetup.loadingState` holds the current state; `App.vue` renders the screen for it.
-- [`store/setupWizard.ts`](../WebUI/src/assets/js/store/setupWizard.ts) `initialize()` wraps the core
-  init in `try/catch`. On failure it sets `loadingState = 'failed'` + `globalSetup.errorMessage`
-  (reaching the previously-dead `failed` screen) and reports to the sink with `surface: 'silent'`
-  and `severity: 'fatal'` (the screen already shows the message).
-- [`store/presetSwitching.ts`](../WebUI/src/assets/js/store/presetSwitching.ts) reports switch
-  failures through the sink and exposes `switchError`.
+- Missing models are asked at submit (`prepareRunModels`), with a fallback ask inside the run — a run
+  waiting on the user must not hold the queue or the GPU.
+- Model check and download consent stay renderer-side, reached over `artifact:request` /
+  `artifact:respond` (`src/assets/js/artifact/mediaRequestBridge.ts`) — the models store, HF token
+  and download dialog live there.
+- `summarizeComfyExecutionError` (`src/assets/js/store/comfyUiMessages.ts`) turns ComfyUI's `execution_error`
+  into a short `userMessage` (size mismatch, OOM, missing file…) — raw tracebacks are not for users.
 
----
+**Watchdog** — the runner is the single stall owner: one re-arming 5-minute idle timer over every
+phase (boot, installs, model load, execution, settlement).
 
-## 3. Generation lifecycle FSM (image / video / 3D)
+- Any phase change, recognised websocket message or preview frame re-arms it — silence, not total
+  duration, is the stall signal.
+- On expiry it first asks ComfyUI's `/queue` whether it still holds this run's client id — a video
+  model's load plus first step can be silent for longer than 5 minutes.
+- The bridge pings `{ progress: true }` every 30 s while a consent dialog or download is open — a
+  human deciding is not a dead pipeline.
 
-Generation is modeled as an explicit FSM across two stores rather than loose flags.
+**Crash detection** — once the backend is running the runner watches its status; leaving `running`
+mid-run fails the run.
 
-- `GenerateState` ([`store/imageGenerationPresets.ts`](../WebUI/src/assets/js/store/imageGenerationPresets.ts))
-  drives the overlay:
-  `no_start → start_backend → install_workflow_components → load_workflow_components →
-  load_model → load_model_components → generating → image_out`, plus `error`.
-  `start_backend` exists specifically so the backend-boot / queued-retry window is never silent.
-- `MediaItem.state` has terminal states `done | failed | stopped` — no permanent spinners.
-  `failGeneration(msg)` / `cancelGeneration()` settle all in-flight items and set `lastError`;
-  `WorkflowResult.vue` / `ChatWorkflowResult.vue` render a `failed` panel from `lastError`.
-- **Watchdog** ([`store/comfyUiPresets.ts`](../WebUI/src/assets/js/store/comfyUiPresets.ts)) arms a
-  timer on `execution_start` and clears it on success/error/interrupt; a stall reports
-  `generation/timeout` and fails in-flight items.
-- **Crash detection**: a watch on the ComfyUI service status fails in-flight items if the backend
-  leaves `running` unexpectedly (guarded by `backendRestarting` so intentional restarts for
-  custom-node installs don't false-positive). The main-process
-  [`electron/adapters/backends/service.ts`](../WebUI/electron/adapters/backends/service.ts) also reports
-  unexpected child exits.
-- `summarizeComfyExecutionError` converts verbose ComfyUI `execution_error` payloads into a concise
-  `userMessage` (size mismatch, OOM, file-not-found, …); full detail goes to `technicalMessage`.
-- **Tool watchers** ([`tools/comfyUi.ts`](../WebUI/src/assets/js/tools/comfyUi.ts),
-  [`tools/comfyUiImageEdit.ts`](../WebUI/src/assets/js/tools/comfyUiImageEdit.ts)) resolve on terminal
-  item states and on watchdog timeout, returning an error result to the LLM instead of hanging.
+- The status watch subscribes before `start()` — a fast start that reaches `running` with no status
+  event cannot hang the run.
+- Requirement installs stop/start ComfyUI before the crash watch is armed — an intentional restart
+  must not read as a crash.
 
----
+**Projection** — `imageGenerationPresets` maps phases 1:1 onto `GenerateState`
+(`no_start → start_backend → install_workflow_components → load_workflow_components → load_model →
+generating → image_out`, plus `error`; type in `src/types/mediaItem.ts`) and `MediaItem.state`
+(`queued | generating | done | stopped | failed`). `failGeneration` / `cancelGeneration` settle every
+in-flight item.
 
-## 4. Activity / progress sink
+- Only panel-owned runs (`owner.kind === 'panel'`, or run ids it tracked itself) drive the Image Gen
+  overlay; tool-owned runs render on their own card via the `artifactRuns` store
+  (`ArtifactCard.vue` / `ChatWorkflowResult.vue`) — two runs must not fight over one overlay.
 
-The newest primitive. It answers "**what is the app busy with right now**" with a single typed model
-so that long, otherwise-silent waits (backend start, model load, RAG search, tool resolution,
-thinking/TTFT, inter-step agentic pauses, image generation) get consistent UI feedback. It mirrors
-the error sink in shape.
+## Orchestrator: admission and the GPU window
 
-### Model
+`electron/kernel/orchestrator.ts` is the one queue and GPU policy for everything that competes for
+the GPU. `submitArtifactRun(payload, { queue })`:
 
-- [`assets/js/activities/types.ts`](../WebUI/src/assets/js/activities/types.ts) — the `Activity` type:
-  `id`, `category`, `label`, `detail?`, `progress?` (0..1 or undefined = indeterminate), `scope`,
-  `state`, `parentId?`, `startedAt`, `updatedAt`. Branded with `__isActivity: true`.
-  - `ActivityCategory` = `backend | inference | rag | tools | generation | setup | unknown`.
-  - `ActivityState` = `active | done | failed | cancelled`.
-  - `ActivityScope` = `{ kind: 'global' } | { kind: 'chat'; conversationKey } | { kind: 'imageGen' }`.
-- [`assets/js/activities/activity.ts`](../WebUI/src/assets/js/activities/activity.ts) —
-  `createActivity()` / `isActivity()`.
+- `'turn'` (panel runs) joins the Turn Queue with agent and local chat turns, waiting FIFO for the
+  one exclusive place — panel runs queue behind a busy turn instead of failing.
+- `'queue'` (chat tools, in-process agent tools, the media specialist) parks FIFO on the artifact
+  queue and may run nested in its parent turn — a turn's own media must never wait behind that turn.
+- A whole `media` request takes the media-request lane (`runMediaRequest`) — parallel tool calls from
+  one model step run one at a time in call order.
+- A member waiting on the user (`beginUserWait`) gives up its place and reclaims it at the front
+  when it next needs the model — a pending question must not block everyone else.
 
-### Sink
+**GPU window** (`withGpuWindow`): before a run the chat backend is stopped (after open chat HTTP has
+drained); after it ComfyUI is freed and the chat backend restarted.
 
-- [`store/activities.ts`](../WebUI/src/assets/js/store/activities.ts) (`useActivities`):
-  - `begin(input): id` — start an activity.
-  - `update(id, { label?, detail?, progress? })` — patch an in-flight activity.
-  - `end(id, state = 'done')` — finish (moves it to a small `recent` ring buffer for debugging).
-  - `track(input, fn)` — begin → run `fn` → end (`done`/`failed`); guarantees cleanup even on throw,
-    so an activity can never get stuck (same philosophy as the generation watchdog).
-  - `chatActivity(key, exclude?)` — the single activity to display for a chat turn: the **innermost**
-    active activity that is chat-scoped for `key` **or a descendant of one via `parentId`** (so an
-    image-gen phase started by a tool call surfaces on the chat turn). `exclude` skips categories the
-    consumer renders elsewhere.
-  - `imageGenActivity` — the latest active `imageGen`-scoped activity (for the desktop overlay).
-  - `endScope(pred, state)` — anti-stuck reconciliation; end any active activity matching `pred`.
-  - **No store dependencies** (like `errors` and `ui`) to avoid import cycles. Producers push;
-    consumers read. Reconciliation lives in the producing stores that know when a turn finishes.
+- A run that still sees media queued behind it skips the swap back — a spritesheet costs one swap,
+  not one per sprite; the last run out does the cleanup.
+- `keepModelsLoaded` skips the swap onto media but never the swap back — a keep-true tail after a
+  real swap still returns the GPU to chat.
+- The window flips to `media` before the stop — a turn passing the gate mid-stop would die with its
+  backend.
+- Swap-back failures are logged, never thrown — a cleanup error must not replace a finished result.
 
-### Producers (where activities come from)
+## Activity / progress sink
 
-| Producer | Activity | Category | Scope |
-|---|---|---|---|
-| `textInference.start/completeBackendPreparation` | backend/model load (`preparationMessage`) | `backend` | chat (active conv) |
-| `openAiCompatibleChat.generate` (begins; ends on `chat-rag` or `finally`) | "Searching documents…" | `rag` | chat |
-| `openAiCompatibleChat.buildTurnExtras` (tool resolution) | "Preparing tools…" | `tools` | chat |
-| `openAiCompatibleChat` stream `onChunk`/`onFinish` | "Processing prompt…" (TTFT) / "Processing results…" (post-tool inter-step) | `inference` | chat |
-| MCP `dynamicTool.execute` | "Running &lt;tool&gt;…" | `tools` | chat |
-| `tools/comfyUi.ts` / `comfyUiImageEdit.ts` | "Generating/Editing image…" | `tools` | chat (parent) |
-| `comfyUiPresets` FSM bridge | generation phase (+ determinate progress from WS) | `generation` | imageGen, nested under the tool activity via `generationParentActivityId` |
+"What is the app busy with right now." `Activity` (`src/assets/js/activities/types.ts`): `id`,
+`category` (`backend | inference | rag | tools | browsing | generation | setup | unknown`), `label`,
+`detail?`, `progress?` (0..1, absent = indeterminate), `scope`
+(`global | chat(conversationKey) | imageGen`), `state`, `parentId?`. Sink:
+`useActivities()` (`src/assets/js/store/activities.ts`) with `begin` / `update` / `end` / `track`,
+`chatActivity(key, exclude?)`, `imageGenActivity`, `endScope(pred, state)`.
 
-The inference activity ("Processing prompt…", or "Processing results…" once a tool has run) is begun
-before `streamText`, cleared on first content / tool call, and re-armed after a tool result (so
-inter-step agentic pauses are visible). The chat store also runs a
-safety-net watch on `processing`: when a turn ends it calls `endScope(...)` to clear any lingering
-chat `inference`/`tools` activities (covers stop / stream errors where `onFinish` never fires).
-
-### Consumers
-
-- [`components/ChatActivityIndicator.vue`](../WebUI/src/components/ChatActivityIndicator.vue) — reads
-  `chatActivity(conversationKey, ['generation'])` and renders an indeterminate `LoadingBar` (or a
-  determinate bar when `progress` is set). It is anchored to the **bottom of the in-progress chat
-  turn** in [`components/ChatMessageParts.vue`](../WebUI/src/components/ChatMessageParts.vue), or
-  before the answer exists at the foot of
-  [`views/SessionTimeline.vue`](../WebUI/src/views/SessionTimeline.vue) (it replaced the old sticky
-  `isPreparingBackend` bar). `generation` is excluded because the inline `ChatWorkflowResult` already
-  visualizes image-gen thumbnails + steps; the indicator keeps the parent "Generating image…" line.
-- [`views/PromptArea.vue`](../WebUI/src/views/PromptArea.vue) — `isProcessing` includes
-  `chatActivity(activeKey) !== null`, so the send/stop control matches the indicator even during
-  backend prep / tool / thinking phases when the stream flag isn't set yet.
-- Image-gen overlays (`WorkflowResult.vue` / `ChatWorkflowResult.vue`) remain driven by the
-  `GenerateState` FSM (the source the generation activity is derived from); the activity mirrors that
-  state for the unified chat indicator.
+- `track(input, fn)` ends the activity on success or throw — an activity can never get stuck.
+- `chatActivity` returns the innermost active activity scoped to the chat or nested under one via
+  `parentId` — a generation started by a tool surfaces on that chat turn.
+- The store has no store dependencies — it avoids import cycles; reconciliation (`endScope`) lives in
+  the producers that know when a turn ends.
+- Main-side tools report through `trackChatToolActivity` (`electron/chat/chatToolActivity.ts`) →
+  kernel `activity` events → `kernelLedgerProjection` — one sink regardless of process.
+- The generation FSM is bridged to one `generation` activity by `comfyUiPresets`, nested under
+  `generationParentActivityId` — the chat line shows generation progress without a second model.
+- The chat store's `processing` watch calls `endScope` on chat `inference`/`tools` activities when a
+  turn ends — stop or stream errors can skip `onFinish`.
+- Consumers exclude `generation` (`ChatActivityIndicator.vue`, `SessionTimeline.vue`) — the inline
+  artifact card already draws it; the parent "Generating image…" line stays.
+- New labels go in `en-US.json` as `COM_ACTIVITY_*` (and every locale, per the i18n rule).
 
 ### A chat turn, end to end
 
 ```mermaid
 flowchart TD
   submit["User submits prompt"] --> consent["checkModelAvailability()"]
-  consent -->|"begin"| backend["activity: backend prep (chat)"]
+  consent -->|"begin"| backend["activity: backend prep (backend)"]
   consent --> extras["buildTurnExtras()"]
   extras -->|"track"| tools["activity: Preparing tools (tools)"]
-  extras -->|"begin if rag"| ragAct["activity: Searching documents (rag)"]
-  extras --> send["chat.sendMessage → chat:submitTurn"]
-  send --> engine["turnEngine: GPU admit, then retrieveRagForTurn"]
+  consent -->|"begin if rag"| ragAct["activity: Searching documents (rag)"]
+  extras --> send["chat:submitTurn"]
+  send --> engine["turnEngine (main): GPU admit, then RAG"]
   engine -->|"chat-rag ends rag activity"| stream["streamText in main"]
   stream -->|"begin on start chunk"| think["activity: Processing prompt (inference)"]
-  think -->|"first token / tool-call clears"| respond["model streams response"]
-  respond -->|"tool-call"| toolexec["tool execute()"]
-  toolexec -->|"begin/end"| toolAct["activity: Running tool / Generating image (tools)"]
-  toolAct -->|"parentId"| genAct["activity: generation phases (generation, imageGen)"]
-  toolexec -->|"tool-result re-arms as 'Processing results'"| think
-  respond --> done["onFinish clears inference activity; endScope safety net"]
+  think -->|"first token / tool call clears"| respond["model streams response"]
+  respond -->|"tool call"| toolexec["tool body in main"]
+  toolexec -->|"kernel activity event"| toolAct["activity: Running tool / Generating image (tools)"]
+  toolAct -->|"parentId"| genAct["activity: generation phases (generation)"]
+  toolexec -->|"tool result re-arms as 'Processing results'"| think
+  respond --> done["turn ends: activity cleared; endScope safety net"]
 ```
 
-The `ChatActivityIndicator` shows whichever of these is innermost at any moment, giving a continuous
-status line across the whole turn.
+## Permissions (consent)
 
----
+Every consent prompt an inference or download path needs goes through one seam. Policy lives in main
+(`electron/permissions/permissionsService.ts`): grant lookup, skip-confirmation, pausing the turn
+that asked. The renderer is the dialog / channel adapter (`src/assets/js/permissions/permissionsAdapter.ts`,
+reached over `electron/permissions/promptAdapter.ts`). Renderer callers use the verbs in
+`src/assets/js/permissions/permissions.ts`:
 
-## 5. Adding new cross-cutting state
+- `requestDownload(models, { conversationKey? })` / `requestDownloadConsent` (decline → `false`) —
+  the desktop download modal, or an in-channel question while a Channel turn is active (mirrored on
+  the desktop).
+- `requestVramWarning({ presetName, message })` — the high-memory / video-VRAM preset warning; a
+  confirmed "do not show again" records a `remember` grant `vram-warning:<presetName>`.
+- `notify(message, onConfirm?)` — one-way guidance (install-needed notices); renderer-local, no grant.
 
-- **New failure path** → build an `AppError` with `createAppError(...)` (stable `code`, concise
-  `userMessage`) and call `errors.report(...)`. Pick `surface` deliberately; use `silent` for
-  background work.
-- **New long-running step** → wrap it with `activities.track({ category, label, scope }, fn)`, or
-  `begin`/`update`/`end` for streaming progress. Use `parentId` to nest under a higher-level activity
-  so the chat indicator can show the most-specific label. Add the label to
-  [`assets/i18n/en-US.json`](../WebUI/src/assets/i18n/en-US.json) (`COM_ACTIVITY_*`); other locales
-  fall back to en-US automatically.
-- **New backend with its own lifecycle** → model it as an explicit FSM (see the generation FSM) with
-  terminal states and a watchdog, and emit a `backend`/`generation` activity for the boot window.
+Decisions:
+
+- No inference or download code instantiates the dialog store — one seam keeps consent policy
+  checkable and lets it live in main.
+- No silent auto-allow: a grant exists only because the user ticked "do not show again" or pre-filled
+  it in Settings → Permissions.
+- The `download:remote-turns` pre-grant skips only the in-channel question on a Channel turn — never
+  the desktop modal; gated models still decline and progress still streams.
+- A decline crosses back as `cancelled` and becomes `createCancellation()` — a stopped turn must not
+  report "could not start generation".
+- A prompt names the turn it holds up; that turn yields its Turn Queue place while the user decides.
+- A paused Agent Session's prompt waits until that session is on screen (`sessionPromptPort.ts`) —
+  prompts must not pop over unrelated work.
+- Permissions never imports the Channels store; Channels registers `remoteTurnPort.ts` — keeps the
+  consent path free of the renderer graph.
+- Grants live in main's one-writer file (`electron/persist/grantsStore.ts`); `permissionGrants` is
+  its projection for Settings → Permissions, migrating legacy `memoryAlertSuppress_*` flags once.
+
+Parked follow-ups for these areas: [`docs/architecture-target.md` §8.2](architecture-target.md).

@@ -22,8 +22,7 @@ import {
 // own source says so — they are parked in a map). What both do is create and
 // end their spans through the SDK's tracer, so a span processor sees every one
 // of them. `stampSpanStart` / `stampSpanEnd` are that processor's hooks; the
-// context they read is set per agent run (main) or per chat turn (renderer, via
-// the telemetry IPC).
+// context they read is set per agent run and per chat turn.
 
 const logger = appLoggerInstance
 const LOG_SOURCE = 'laminar'
@@ -51,12 +50,6 @@ export type InferenceTraceContext = {
   reasoningEffort?: string
   /** Sampling that rides the request, under the OTel `gen_ai.request.*` names. */
   sampling?: { temperature?: number; topP?: number; maxTokens?: number }
-  /**
-   * This run is nested inside a tool call of the parent turn (the media
-   * specialist). Read by laminar.ts to parent it there; never stamped, since it
-   * describes where the trace belongs rather than how the turn was set up.
-   */
-  delegated?: boolean
 }
 
 /** Which run a trace belongs to, for the Traces page's metadata column and its filters. */
@@ -89,7 +82,7 @@ type SpanAttributes = Record<string, string | number | boolean>
 
 /**
  * Structural view of the span a processor is handed. Deliberately not typed
- * against `@opentelemetry/api`: the SDK is a devDependency loaded dynamically,
+ * against `@opentelemetry/api`: the SDK is loaded dynamically,
  * and all this needs is a name, a parent and an attribute bag.
  */
 type ProcessedSpan = {
@@ -111,7 +104,7 @@ const PI_ROOT_SPAN = 'pi agent run'
 //
 // The agent's is a getter, because thinking can be switched off in the middle
 // of a run (planningPhase.ts) and the span that follows should say so. The
-// chat's is a value the renderer pushes before its turn starts.
+// chat's is a value the turn engine sets before its turn starts.
 
 let agentContext: (() => InferenceTraceContext | undefined) | null = null
 let chatContext: InferenceTraceContext | null = null
@@ -146,7 +139,7 @@ export function clearAgentRunIdentity(): void {
 // Traces list cannot reach into a trace's spans: its columns are expressions
 // over the trace row, and Laminar's own per-trace numbers (tokens, cost) are
 // aggregated at ingestion. So the run's own speeds are summed here and shipped
-// as trace metadata, which a custom column reads (see AGENTS.md).
+// as trace metadata, which a custom column reads (see docs/laminar-tracing.md).
 //
 // Summed, not averaged: a duration-weighted mean is total tokens over total
 // time, whereas a plain mean of the per-call numbers would let a five-token
@@ -204,17 +197,15 @@ function contextFor(span: ProcessedSpan): InferenceTraceContext | undefined {
 }
 
 /**
- * Trace-wide facts, on the root span where Laminar reads a trace's metadata.
- * Pi's spans are all parentless at start (it links them by path attributes
- * afterwards), so an agent run carries them on every span and a chat turn on
- * `ai.streamText` alone — the Traces page is happy either way.
+ * Trace-wide facts, on the root span where Laminar reads a trace's metadata:
+ * `pi agent run` for an agent run, `ai.streamText` for a chat turn.
  */
 export function stampSpanStart(started: unknown): void {
   try {
     const span = started as ProcessedSpan
     if (!isRootSpan(span)) return
     // The host is a fact of this process, not of the turn: stamp it even when
-    // the renderer has not yet sent a context, so traces from two test boxes
+    // no turn has set a context yet, so traces from two test boxes
     // never look interchangeable.
     apply(span, optional(`${METADATA_PREFIX}hostname`, hostName()))
     noteRunRoot(span)

@@ -54,7 +54,6 @@ import type { detectOem } from '../../adapters/hardware/oemDetection'
 import type { DemoProfile, loadDemoProfile } from '../../persist/demoProfile'
 import type { getAudioDir } from '../../persist/userDataPaths'
 import type { saveGeneratedAudioFile } from '../../persist/audioFiles'
-import type { handleChatTelemetryEvent, laminarConfig } from '../../observability/laminar'
 import type { ComponentChanges } from '../componentChanges'
 import {
   collectComputeSnapshot,
@@ -189,7 +188,6 @@ export type CoreDeps = {
   loadDemoProfile: typeof loadDemoProfile
   getAudioDir: typeof getAudioDir
   saveGeneratedAudioFile: typeof saveGeneratedAudioFile
-  laminarConfig: typeof laminarConfig
   ensureChatBackendReady: typeof ensureChatBackendReady
   rememberChatBackendLoad: typeof rememberChatBackendLoad
   setLastChatBackendLoadActive: typeof setLastChatBackendLoadActive
@@ -625,7 +623,6 @@ export function buildCoreInvokeRegistry(deps: CoreDeps) {
     // The renderer forwards its AI SDK telemetry here (the SDK cannot run in a
     // browser page); null config means no developer opted in, and the renderer
     // then registers nothing and sends nothing.
-    getLaminarConfig: () => deps.laminarConfig(),
 
     getComputeMetrics: async () => latestComputeSnapshot() ?? collectComputeSnapshot(),
 
@@ -1725,7 +1722,6 @@ export type CoreSendDeps = Pick<
   | 'thinClientMediaCopy'
 > & {
   externalRes: string
-  handleChatTelemetryEvent: typeof handleChatTelemetryEvent
   setVerboseAgentLogging: typeof setVerboseLogging
 }
 
@@ -1863,11 +1859,6 @@ export function buildCoreSendRegistry(deps: CoreSendDeps) {
       if (win) {
         win.setFullScreen(enable)
       }
-    },
-
-    // Forward one serialized Laminar telemetry event to main's tracing half.
-    laminarTelemetryEvent: (_event, name, payload) => {
-      void deps.handleChatTelemetryEvent(name, payload)
     },
   } satisfies SendHandlerMap<CoreSendName>
 }
