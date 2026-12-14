@@ -131,7 +131,9 @@ export const useQwen3TextToSpeech = defineStore('qwen3TextToSpeech', () => {
     // Note: the per-mode model download is handled by ensureModelInstalled(mode),
     // called by ensureModelLoaded()/synthesize() so we only fetch the model the
     // user actually needs — not both. Starting the service does not download.
-    if (info.status !== 'running') {
+    // Re-read: the apply stops a server launched on another device.
+    const status = backendServices.info.find((s) => s.serviceName === 'qwen3-tts-backend')?.status
+    if (status !== 'running') {
       const startStatus = await backendServices.startService('qwen3-tts-backend')
       // The startup guard (LongLivedPythonApiService.assertReadyToStart) rejects
       // a half-provisioned env (e.g. torch missing) with a 'failed' status
