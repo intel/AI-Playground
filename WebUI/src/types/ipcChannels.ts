@@ -1379,6 +1379,13 @@ export const CHANNELS = {
     args: [] as const,
     result: null as unknown as ModeType | null,
   },
+  /** Why this window was last reloaded after its page crashed, once; null otherwise. */
+  takeCrashRecoveryNotice: {
+    kind: 'invoke',
+    owner: 'main',
+    args: [] as const,
+    result: null as unknown as string | null,
+  },
   /** Demo-mode flags and profile. */
   getDemoModeSettings: {
     kind: 'invoke',

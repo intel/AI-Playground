@@ -5,6 +5,7 @@ import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import { preserveStateAcrossHmr } from './assets/js/piniaHmrStatePreservation'
 import { useI18N } from './assets/js/store/i18n'
 import { useErrors } from './assets/js/store/errors'
+import { createAppError } from './assets/js/errors/appError'
 import { usePromptStore } from './assets/js/store/promptArea'
 import { useCloudMode } from './assets/js/store/cloudMode'
 import { useConversations } from './assets/js/store/conversations'
@@ -225,4 +226,17 @@ i18n.init().then(() => {
   app.config.globalProperties.languages = languages
   app.provide('languages', languages)
   app.mount('#app')
+  void window.electronAPI.takeCrashRecoveryNotice().then((reason) => {
+    if (!reason) return
+    errors.report(
+      createAppError({
+        category: 'unknown',
+        code: 'app/window-crash-recovered',
+        severity: 'warning',
+        surface: 'toast',
+        userMessage: languages.WINDOW_CRASH_RECOVERED.replace('{reason}', reason),
+        technicalMessage: `The app window was reloaded after its page crashed (${reason}).`,
+      }),
+    )
+  })
 })

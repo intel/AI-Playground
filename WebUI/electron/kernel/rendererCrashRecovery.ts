@@ -28,6 +28,12 @@ export const CRASH_RELOAD_WINDOW_MS = 60_000
  */
 export function createRendererCrashRecovery(deps: RendererCrashRecoveryDeps) {
   let lastReloadAt: number | null = null
+  let reloadNotice: RendererGoneReason | null = null
+
+  function reload(reason: RendererGoneReason): void {
+    reloadNotice = reason
+    deps.reload()
+  }
 
   function decide(reason: RendererGoneReason): RendererCrashAction {
     if (reason === 'clean-exit') return 'ignore'
@@ -42,9 +48,17 @@ export function createRendererCrashRecovery(deps: RendererCrashRecoveryDeps) {
       const action = decide(reason)
       if (action === 'ignore') return action
       deps.settleRendererRequests('The app window crashed')
-      if (action === 'reload') deps.reload()
+      if (action === 'reload') reload(reason)
       else deps.ask(reason)
       return action
+    },
+    /** The user answered the question after a repeated crash with Reload. */
+    reloadChosen: reload,
+    /** Why the page was last reloaded after a crash, once, so a manual reload gets no notice. */
+    takeReloadNotice(): RendererGoneReason | null {
+      const notice = reloadNotice
+      reloadNotice = null
+      return notice
     },
   }
 }

@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "Questa segnalazione include il testo della conversazione e i log dell'app della sessione.",
   "SESSIONS_BUG_REPORT_EXCLUDES": "Allegati, area di lavoro della sessione, media generati e cartelle montate non vengono mai inclusi.",
   "SESSIONS_BUG_REPORT_SAVED": "Segnalazione di bug salvata.",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Mostra nella cartella"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Mostra nella cartella",
+  "WINDOW_CRASH_RECOVERED": "La finestra dell'app si è arrestata in modo anomalo ed è stata ricaricata. I turni in corso continuano. Motivo: {reason}"
 }

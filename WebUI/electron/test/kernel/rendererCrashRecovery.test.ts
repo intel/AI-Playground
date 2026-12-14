@@ -65,6 +65,29 @@ describe('renderer crash recovery', () => {
     expect(deps.reload).toHaveBeenCalledTimes(2)
   })
 
+  it('hands the reloaded page the crash reason once', () => {
+    const { onRendererGone, takeReloadNotice } = recovery()
+    expect(takeReloadNotice()).toBeNull()
+
+    onRendererGone('oom')
+
+    expect(takeReloadNotice()).toBe('oom')
+    expect(takeReloadNotice()).toBeNull()
+  })
+
+  it('gives a notice for a reload the user chose, but none while only asking', () => {
+    const { deps, onRendererGone, reloadChosen, takeReloadNotice } = recovery()
+    onRendererGone('crashed')
+    takeReloadNotice()
+    onRendererGone('crashed')
+    expect(takeReloadNotice()).toBeNull()
+
+    reloadChosen('crashed')
+
+    expect(deps.reload).toHaveBeenCalledTimes(2)
+    expect(takeReloadNotice()).toBe('crashed')
+  })
+
   it('leaves a renderer that exited cleanly alone', () => {
     const { deps, onRendererGone } = recovery()
 

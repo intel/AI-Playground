@@ -154,6 +154,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   showMessageBox: (options: MessageBoxOptions) => invoke('showMessageBox', options),
   miniWindow: () => send('miniWindow'),
   getInitialPage: () => invoke('getInitialPage'),
+  takeCrashRecoveryNotice: () => invoke('takeCrashRecoveryNotice'),
   getDemoModeSettings: () => invoke('getDemoModeSettings'),
   showOpenDialog: (options: OpenDialogOptions) => invoke('showOpenDialog', options),
   saveImage: (url: string) => send('saveImage', url),

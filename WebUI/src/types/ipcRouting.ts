@@ -158,6 +158,7 @@ export const INVOKE_ROUTES = {
   updateLocalSettings: 'remote',
   getLocalSettings: 'remote',
   getInitialPage: 'remote',
+  takeCrashRecoveryNotice: 'local',
   getDemoModeSettings: 'local',
   getInitSetting: 'remote',
   getBackendLaunchSettings: 'remote',

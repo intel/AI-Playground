@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "รายงานนี้รวมข้อความบทสนทนาและบันทึกของแอปของเซสชัน",
   "SESSIONS_BUG_REPORT_EXCLUDES": "ไฟล์แนบ พื้นที่ทำงานของเซสชัน สื่อที่สร้างขึ้น และโฟลเดอร์ที่เมานต์จะไม่ถูกใส่",
   "SESSIONS_BUG_REPORT_SAVED": "บันทึกรายงานข้อบกพร่องแล้ว",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "แสดงในโฟลเดอร์"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "แสดงในโฟลเดอร์",
+  "WINDOW_CRASH_RECOVERED": "หน้าต่างแอปขัดข้องและถูกโหลดใหม่แล้ว เทิร์นที่กำลังทำงานจะดำเนินต่อไป สาเหตุ: {reason}"
 }

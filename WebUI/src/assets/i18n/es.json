@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "Este informe incluye el texto de la conversación y los registros de la aplicación de la sesión.",
   "SESSIONS_BUG_REPORT_EXCLUDES": "Los archivos adjuntos, el espacio de trabajo de la sesión, los medios generados y las carpetas montadas nunca se incluyen.",
   "SESSIONS_BUG_REPORT_SAVED": "Informe de error guardado.",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Mostrar en carpeta"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Mostrar en carpeta",
+  "WINDOW_CRASH_RECOVERED": "La ventana de la aplicación se bloqueó y se volvió a cargar. Los turnos en curso continúan. Motivo: {reason}"
 }

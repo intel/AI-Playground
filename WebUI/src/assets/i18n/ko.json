@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "이 보고서에는 세션의 대화 텍스트와 앱 로그가 포함됩니다.",
   "SESSIONS_BUG_REPORT_EXCLUDES": "첨부 파일, 세션 작업 공간, 생성된 미디어 및 마운트된 폴더는 포함되지 않습니다.",
   "SESSIONS_BUG_REPORT_SAVED": "버그 보고서가 저장되었습니다.",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "폴더에서 보기"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "폴더에서 보기",
+  "WINDOW_CRASH_RECOVERED": "앱 창이 비정상 종료되어 다시 로드되었습니다. 실행 중인 턴은 계속됩니다. 원인: {reason}"
 }

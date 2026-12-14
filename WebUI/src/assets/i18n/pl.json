@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "Ten raport zawiera tekst rozmowy i dzienniki aplikacji sesji.",
   "SESSIONS_BUG_REPORT_EXCLUDES": "Załączniki, obszar roboczy sesji, wygenerowane multimedia i zamontowane foldery nigdy nie są dołączane.",
   "SESSIONS_BUG_REPORT_SAVED": "Raport o błędzie zapisany.",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Pokaż w folderze"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Pokaż w folderze",
+  "WINDOW_CRASH_RECOVERED": "Okno aplikacji uległo awarii i zostało ponownie załadowane. Trwające tury są kontynuowane. Przyczyna: {reason}"
 }

@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "此报告包含会话的对话文本和应用日志。",
   "SESSIONS_BUG_REPORT_EXCLUDES": "附件、会话工作区、生成的媒体和挂载的文件夹绝不会包含在内。",
   "SESSIONS_BUG_REPORT_SAVED": "错误报告已保存。",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "在文件夹中显示"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "在文件夹中显示",
+  "WINDOW_CRASH_RECOVERED": "应用窗口崩溃，已重新加载。正在运行的轮次将继续。原因：{reason}"
 }

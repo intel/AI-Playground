@@ -148,7 +148,10 @@ import type { PushChannelName } from '@/types/ipcChannels'
 import { registerInvokeHandlers, registerSendHandlers } from './kernel/ipcRegistries'
 import { typedSend } from './kernel/typedIpc'
 import { bindRendererWorkReset, createCloseCoordinator } from './kernel/closeCoordinator'
-import { createRendererCrashRecovery } from './kernel/rendererCrashRecovery'
+import {
+  createRendererCrashRecovery,
+  type RendererGoneReason,
+} from './kernel/rendererCrashRecovery'
 import {
   askWindowToClose,
   handleCloseAnswer,
@@ -751,7 +754,7 @@ function reloadWindow(): void {
   if (win && !win.isDestroyed()) win.webContents.reload()
 }
 
-async function askAfterRepeatedCrash(reason: string): Promise<void> {
+async function askAfterRepeatedCrash(reason: RendererGoneReason): Promise<void> {
   const { response } = await dialog.showMessageBox({
     type: 'error',
     title: 'AI Playground — Renderer Crashed',
@@ -762,7 +765,7 @@ async function askAfterRepeatedCrash(reason: string): Promise<void> {
     cancelId: 0,
     noLink: true,
   })
-  if (response === 0) reloadWindow()
+  if (response === 0) rendererCrashRecovery.reloadChosen(reason)
   else void closeCoordinator.requestClose()
 }
 
@@ -2093,6 +2096,7 @@ function initEventHandle() {
     getServiceRegistry: () => serviceRegistry,
     getLangchainChild: () => langchainChild,
     getDemoProfile: () => demoProfile,
+    takeCrashRecoveryNotice: () => rendererCrashRecovery.takeReloadNotice(),
     demoModeConfig,
     setDemoProfile: (profile) => {
       demoProfile = profile

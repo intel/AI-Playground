@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "Laporan ini menyertakan teks percakapan dan log aplikasi Sesi.",
   "SESSIONS_BUG_REPORT_EXCLUDES": "Lampiran, Ruang Kerja Sesi, media yang dihasilkan, dan folder yang dipasang tidak pernah disertakan.",
   "SESSIONS_BUG_REPORT_SAVED": "Laporan Bug disimpan.",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Tampilkan di folder"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Tampilkan di folder",
+  "WINDOW_CRASH_RECOVERED": "Jendela aplikasi mengalami crash dan telah dimuat ulang. Giliran yang sedang berjalan tetap berlanjut. Alasan: {reason}"
 }

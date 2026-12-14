@@ -1645,5 +1645,6 @@
   "SESSIONS_BUG_REPORT_INCLUDES": "This report includes the Session's conversation text and app logs.",
   "SESSIONS_BUG_REPORT_EXCLUDES": "Attachments, the Session Workspace, generated media, and mounted folders are never included.",
   "SESSIONS_BUG_REPORT_SAVED": "Bug Report saved.",
-  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Show in folder"
+  "SESSIONS_BUG_REPORT_SHOW_IN_FOLDER": "Show in folder",
+  "WINDOW_CRASH_RECOVERED": "The app window crashed and was reloaded. Running turns continue. Reason: {reason}"
 }
