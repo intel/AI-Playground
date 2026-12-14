@@ -111,7 +111,7 @@ function terminalOutput(page: Page, timeout: number): Promise<void> {
 export async function sendDashboardPrompt(page: Page, prompt: string): Promise<void> {
   const terminal = page.getByRole('region', { name: 'Chat terminal' })
   await expect(
-    terminal.getByText(/ready/).last(),
+    terminal.getByText(/\bready\b/).last(),
     'the dashboard chat should be ready for a prompt',
   ).toBeAttached({ timeout: 120_000 })
   await terminal.getByRole('textbox', { name: 'Terminal input' }).focus()
