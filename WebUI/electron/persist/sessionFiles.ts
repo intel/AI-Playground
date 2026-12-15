@@ -14,10 +14,10 @@ import {
 } from './userDataPaths.ts'
 import {
   atomicWriteJson,
+  atomicWriteText,
   isSafeFileId,
   makeWriteChains,
   readJson,
-  renameReplacing,
 } from './fsJsonStore'
 import { SessionFileSchema, type SessionFile } from '@/types/sessionIpc'
 
@@ -157,10 +157,10 @@ export async function appendHistoryLine(id: string, line: string): Promise<void>
 
 /** Rewrites the history file from its lines; a crash mid-write leaves the old file intact. */
 export async function writeHistoryLines(id: string, lines: readonly string[]): Promise<void> {
-  const file = sessionFolderPaths(id).historyFile
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
-  await fs.writeFile(tmp, lines.map((line) => `${line}\n`).join(''), 'utf8')
-  await renameReplacing(tmp, file)
+  await atomicWriteText(
+    sessionFolderPaths(id).historyFile,
+    lines.map((line) => `${line}\n`).join(''),
+  )
 }
 
 /** The raw `session.json`, exactly as written; throws when it does not exist. */

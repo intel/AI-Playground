@@ -7,28 +7,26 @@ vi.mock('../../observability/logger', () => ({
   appLoggerInstance: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }))
 
-const { makeWriteChains, renameReplacing } = await import('../../persist/fsJsonStore')
+const { atomicWriteText, makeWriteChains } = await import('../../persist/fsJsonStore')
 
 function errno(code: string): NodeJS.ErrnoException {
   return Object.assign(new Error(code), { code })
 }
 
-describe('renameReplacing', () => {
+describe('atomicWriteText', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  async function tempPair(): Promise<{ from: string; to: string }> {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rename-replacing-'))
-    const from = path.join(dir, 'file.json.tmp')
-    const to = path.join(dir, 'file.json')
-    await fs.writeFile(from, 'new', 'utf8')
-    await fs.writeFile(to, 'old', 'utf8')
-    return { from, to }
+  async function heldFile(): Promise<{ dir: string; file: string }> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'atomic-write-'))
+    const file = path.join(dir, 'file.json')
+    await fs.writeFile(file, 'old', 'utf8')
+    return { dir, file }
   }
 
   it('retries while Windows reports the target as held open, then replaces it', async () => {
-    const { from, to } = await tempPair()
+    const { dir, file } = await heldFile()
     const rename = fs.rename.bind(fs)
     const spy = vi
       .spyOn(fs, 'rename')
@@ -37,32 +35,34 @@ describe('renameReplacing', () => {
       .mockImplementation(rename)
     const wait = vi.fn(async () => {})
 
-    await renameReplacing(from, to, wait)
+    await atomicWriteText(file, 'new', wait)
 
     expect(spy).toHaveBeenCalledTimes(3)
     expect(wait).toHaveBeenCalledTimes(2)
-    expect(await fs.readFile(to, 'utf8')).toBe('new')
+    expect(await fs.readFile(file, 'utf8')).toBe('new')
+    expect(await fs.readdir(dir)).toEqual(['file.json'])
   })
 
   it('gives up on a lasting lock, keeping the old file and removing the temp file', async () => {
-    const { from, to } = await tempPair()
+    const { dir, file } = await heldFile()
     vi.spyOn(fs, 'rename').mockRejectedValue(errno('EPERM'))
 
-    await expect(renameReplacing(from, to, async () => {})).rejects.toThrow('EPERM')
+    await expect(atomicWriteText(file, 'new', async () => {})).rejects.toThrow('EPERM')
 
-    expect(await fs.readFile(to, 'utf8')).toBe('old')
-    await expect(fs.access(from)).rejects.toThrow()
+    expect(await fs.readFile(file, 'utf8')).toBe('old')
+    expect(await fs.readdir(dir)).toEqual(['file.json'])
   })
 
-  it('fails at once on an error a retry cannot fix', async () => {
-    const { from, to } = await tempPair()
+  it('fails at once on an error a retry cannot fix, removing the temp file', async () => {
+    const { dir, file } = await heldFile()
     const spy = vi.spyOn(fs, 'rename').mockRejectedValue(errno('ENOENT'))
     const wait = vi.fn(async () => {})
 
-    await expect(renameReplacing(from, to, wait)).rejects.toThrow('ENOENT')
+    await expect(atomicWriteText(file, 'new', wait)).rejects.toThrow('ENOENT')
 
     expect(spy).toHaveBeenCalledTimes(1)
     expect(wait).not.toHaveBeenCalled()
+    expect(await fs.readdir(dir)).toEqual(['file.json'])
   })
 })
 

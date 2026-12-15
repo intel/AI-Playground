@@ -176,8 +176,11 @@ flowchart LR
 rather than `toRaw`. The setup wizard's `toRaw(pendingPreferredDevice)` is enough for one
 device object.
 
-- `atomicWriteJson` retries its rename on `EPERM`/`EACCES`/`EBUSY` for about a second: Windows
-  refuses to replace a file another handle holds open, and reads stay off the write chains.
+File writes:
+
+- `atomicWriteText` (under `atomicWriteJson` and the history rewrite) retries its rename on
+  `EPERM`/`EACCES`/`EBUSY` for about a second: Windows refuses to replace a file another handle
+  holds open, and reads such as opening or listing Sessions don't wait on the write chains.
 - `mutateSession` writes only when the mutation returns a new object, so opening a Session
   (`harnessSessionFor`) does not rewrite `session.json`.
 

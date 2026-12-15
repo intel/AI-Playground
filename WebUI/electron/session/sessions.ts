@@ -239,7 +239,7 @@ export async function openSession(id: string): Promise<SessionDocument> {
   return sessionDocumentOf(await readSession(id))
 }
 
-/** Read-modify-write of one `session.json` on that Session's write chain; unchanged, no write. */
+/** Read-modify-write of one `session.json` on its write chain; returning `file` skips the write. */
 export async function mutateSession(
   id: string,
   mutate: (file: SessionFile) => SessionFile | Promise<SessionFile>,

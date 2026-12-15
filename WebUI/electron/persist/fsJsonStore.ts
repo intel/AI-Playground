@@ -15,37 +15,39 @@ export const fsJsonLogger = appLoggerInstance
 const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
 const RENAME_ATTEMPTS = 10
 
-/**
- * Replaces `to` with `from`. Windows refuses to replace a file another handle holds open (a
- * concurrent read, an antivirus scan), so those failures are retried briefly; the temp file is
- * removed when the rename finally fails.
- */
-export async function renameReplacing(
-  from: string,
-  to: string,
-  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-): Promise<void> {
+type Wait = (ms: number) => Promise<void>
+
+const sleep: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Windows refuses to replace a file another handle holds open, so retry briefly. */
+async function renameWithRetry(from: string, to: string, wait: Wait): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       await fs.rename(from, to)
       return
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? ''
-      if (!TRANSIENT_RENAME_CODES.has(code) || attempt >= RENAME_ATTEMPTS) {
-        await fs.rm(from, { force: true }).catch(() => undefined)
-        throw error
-      }
+      if (!TRANSIENT_RENAME_CODES.has(code) || attempt >= RENAME_ATTEMPTS) throw error
       await wait(attempt * 20)
     }
   }
 }
 
-/** Torn-write-safe JSON write: a crash mid-write leaves the old file intact. */
-export async function atomicWriteJson(file: string, data: unknown): Promise<void> {
+/** Torn-write-safe text write: a crash mid-write leaves the old file intact. */
+export async function atomicWriteText(file: string, text: string, wait = sleep): Promise<void> {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   await fs.mkdir(path.dirname(file), { recursive: true })
-  await fs.writeFile(tmp, `${JSON.stringify(data)}\n`, 'utf8')
-  await renameReplacing(tmp, file)
+  await fs.writeFile(tmp, text, 'utf8')
+  try {
+    await renameWithRetry(tmp, file, wait)
+  } catch (error) {
+    await fs.rm(tmp, { force: true }).catch(() => undefined)
+    throw error
+  }
+}
+
+export async function atomicWriteJson(file: string, data: unknown): Promise<void> {
+  await atomicWriteText(file, `${JSON.stringify(data)}\n`)
 }
 
 export type JsonRead =

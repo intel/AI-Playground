@@ -77,6 +77,18 @@ describe('Harness Sessions of a Session', () => {
     })
   })
 
+  it('leaves session.json untouched when the Harness Session already exists', async () => {
+    const session = await createSession()
+    await harnessSessionFor(session.id, 'Agent')
+    const file = path.join(dirs.real, session.id, 'session.json')
+    const pretty = JSON.stringify(await sessionJson(session.id), null, 2)
+    await fs.writeFile(file, pretty, 'utf8')
+
+    await harnessSessionFor(session.id, 'Agent')
+
+    expect(await fs.readFile(file, 'utf8')).toBe(pretty)
+  })
+
   it("roots the agent's workspace in the Session's files folder", async () => {
     const session = await createSession()
 
