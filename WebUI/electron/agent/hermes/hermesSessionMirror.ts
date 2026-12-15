@@ -5,7 +5,12 @@ import {
   appendAgentSessionMessages,
   readAgentSessionRecord,
 } from '../../persist/agentSessionFiles.ts'
-import { readHermesWatermark, writeHermesWatermark } from '../../persist/hermesMirrorFile.ts'
+import {
+  readHermesTurnRow,
+  readHermesWatermark,
+  writeHermesTurnRow,
+  writeHermesWatermark,
+} from '../../persist/hermesMirrorFile.ts'
 import { trackAgentTurnInSession } from '../../session/sessionAgentTurns.ts'
 import { agentTurns } from '../piAgentState.ts'
 import { createHermesStreamTranslator, type HermesRunEvent } from './hermesStreamTranslate.ts'
@@ -292,19 +297,46 @@ async function mirrorNow(sessionId: string, access: HermesApiAccess): Promise<vo
   }
 }
 
-/** After an AIPG turn: everything in the transcript so far is in its Session already. */
+/**
+ * The row a turn's prompt was stored as, among the rows it added: the one holding the text it
+ * sent, else its first prompt (Hermes may add scaffolding prompts of its own after it).
+ */
+export function turnAskRow(rows: TranscriptRow[], input: string): TranscriptRow | undefined {
+  const asks = rows.filter((row) => row.role === 'user' && shown(row)).sort((a, b) => a.id - b.id)
+  return asks.find((row) => promptOf(row).trim() === input.trim()) ?? asks[0]
+}
+
+/**
+ * After an AIPG turn: everything in the transcript so far is in its Session already, and the
+ * turn's prompt row is recorded so the turn can be rewound.
+ */
 export async function markHermesSessionMirrored(
   sessionId: string,
   access: HermesApiAccess,
+  turn?: { turnId: string; input: string },
 ): Promise<void> {
   try {
     const watermark = await readHermesWatermark(sessionId)
     const rows = await readRows(access, sessionId, watermark)
+    const ask = turn && rows ? turnAskRow(rows, turn.input) : undefined
+    if (turn && ask) await writeHermesTurnRow(sessionId, turn.turnId, ask.id)
     const tip = rows?.reduce((max, row) => Math.max(max, row.id), 0) ?? 0
     if (tip > 0) await writeHermesWatermark(sessionId, tip)
   } catch (error) {
     appLoggerInstance.warn(`Hermes watermark for ${sessionId} not moved: ${error}`, LOG_SOURCE)
   }
+}
+
+/** The prompt row of a turn: recorded after it ran, or named in a mirrored turn's id. */
+export async function hermesTurnRow(
+  sessionId: string,
+  turnId: string,
+): Promise<number | undefined> {
+  const recorded = await readHermesTurnRow(sessionId, turnId)
+  if (recorded !== undefined) return recorded
+  const prefix = `hermes-${sessionId}-`
+  const id = turnId.startsWith(prefix) ? Number(turnId.slice(prefix.length)) : NaN
+  return Number.isInteger(id) ? id : undefined
 }
 
 /** Hermes' recently active sessions with a cheap change stamp; empty when it cannot be read. */

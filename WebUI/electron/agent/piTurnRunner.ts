@@ -641,7 +641,7 @@ export async function startAgentTurn(
     abortController.signal.throwIfAborted()
     const current = await ensureSession(config)
     turn.live = current
-    holdMediaSpecialist(sessionId, turnId, mediaSpecialistSetup(config))
+    holdMediaSpecialist(sessionId, turnId, mediaSpecialistSetup(config), prompt)
     holdDirectMediaTurn(sessionId, turnId, config.toolSpecs, prompt)
     abortController.signal.throwIfAborted()
     // Per turn, not per session: a resumed session keeps its trace context but

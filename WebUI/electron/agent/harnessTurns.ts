@@ -326,7 +326,8 @@ export async function deleteAgentTurns(
   // Turns still on the branch after the deleted ones go: their workspaces are
   // restored too, newest first, so each restore undoes the turn on top of it.
   let trailing: string[] = []
-  if (turnIds.size > 0) {
+  // A Hermes session has no Pi branch or workspace journal; `deleteAgentTurnsOnHarness` rewinds it.
+  if (request.harness !== 'hermes' && turnIds.size > 0) {
     const liveSession = active?.sessionId === harnessSessionId ? active.session : undefined
     let manager: SessionManager | undefined
     if (liveSession) {

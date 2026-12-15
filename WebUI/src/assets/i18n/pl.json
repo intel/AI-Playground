@@ -1327,6 +1327,7 @@
   "AGENT_TURN_EDIT_HOST_SHELL": "Ta odpowiedź została uruchomiona z prawdziwą powłoką systemową, więc nie można jej usunąć ani wygenerować ponownie.",
   "AGENT_TURN_MODEL_DOWNLOAD_DECLINED": "Odrzucono pobieranie modelu. Wyślij prompt ponownie, aby spróbować jeszcze raz, lub wybierz pobrany model.",
   "AGENT_TURN_RESTORE_UNRESTORABLE": "Tura została usunięta, ale nie udało się przywrócić tych plików: {files}",
+  "AGENT_HERMES_FILES_KEPT": "Rozmowa została cofnięta, ale pliki zmienione przez Hermes w folderze pozostają w stanie, w jakim je zostawił.",
   "AGENT_ATTACH_FAILED": "Nie udało się dołączyć pliku {file}.",
   "AGENT_DOCUMENT_REMOVE": "Usuń {file}",
   "AGENT_DOCUMENT_REMOVE_FAILED": "Nie udało się usunąć pliku {file}.",

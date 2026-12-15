@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UIMessage } from 'ai'
 
 const watermarks = new Map<string, number>()
+const turnRows = new Map<string, number>()
 const record = { id: 's1', workspaceDir: '/w', sessionRef: 'ref1', presetName: 'Assistant' }
 const recordMessages: unknown[] = []
 const appended: unknown[][] = []
@@ -23,6 +24,10 @@ vi.mock('../../persist/hermesMirrorFile', () => ({
   writeHermesWatermark: async (id: string, rowId: number) => {
     watermarks.set(id, Math.max(watermarks.get(id) ?? -1, rowId))
   },
+  readHermesTurnRow: async (id: string, turnId: string) => turnRows.get(`${id}/${turnId}`),
+  writeHermesTurnRow: async (id: string, turnId: string, rowId: number) => {
+    turnRows.set(`${id}/${turnId}`, rowId)
+  },
 }))
 vi.mock('../../session/sessionAgentTurns', () => ({
   trackAgentTurnInSession: (turn: unknown) => ({
@@ -36,8 +41,14 @@ vi.mock('../../observability/logger', () => ({
   appLoggerInstance: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }))
 
-const { bootstrapWatermark, completeExchanges, markHermesSessionMirrored, mirrorHermesSession } =
-  await import('../../agent/hermes/hermesSessionMirror')
+const {
+  bootstrapWatermark,
+  completeExchanges,
+  hermesTurnRow,
+  markHermesSessionMirrored,
+  mirrorHermesSession,
+  turnAskRow,
+} = await import('../../agent/hermes/hermesSessionMirror')
 const {
   recordDashboardMedia,
   recordDashboardToolResult,
@@ -72,6 +83,7 @@ let access: { baseUrl: string; headers: Record<string, string> }
 beforeEach(async () => {
   resetDashboardResultsForTest()
   watermarks.clear()
+  turnRows.clear()
   recordMessages.splice(0, recordMessages.length, { role: 'user' }, { role: 'assistant' })
   appended.length = 0
   settled.length = 0
@@ -210,5 +222,32 @@ describe('mirroring a Hermes session', () => {
   it('ignores Hermes sessions no AIPG Session owns', async () => {
     await mirrorHermesSession('someone-else', access)
     expect(appended).toHaveLength(0)
+  })
+})
+
+// Regenerate and Delete rewind a Hermes session to just before the turn's prompt row.
+describe("finding a turn's prompt row", () => {
+  it('records the row an AIPG turn stored its prompt as', async () => {
+    watermarks.set('s1', 2)
+    rows = [...AIPG_TURN, ...DASHBOARD_TURN]
+    await markHermesSessionMirrored('s1', access, { turnId: 't2', input: 'haiku about giraffes' })
+    expect(await hermesTurnRow('s1', 't2')).toBe(3)
+  })
+
+  it("takes the prompt holding the turn's text over a scaffolding prompt before it", () => {
+    const picked = turnAskRow(
+      [
+        { id: 7, role: 'user', content: '[System: continue]' },
+        { id: 8, role: 'user', content: 'the real prompt' },
+        { id: 9, role: 'user', content: 'hidden', display_kind: 'hidden' },
+      ],
+      'the real prompt',
+    )
+    expect(picked?.id).toBe(8)
+  })
+
+  it("reads a mirrored dashboard turn's row from its turn id", async () => {
+    expect(await hermesTurnRow('s1', 'hermes-s1-3')).toBe(3)
+    expect(await hermesTurnRow('s1', 'some-aipg-turn')).toBeUndefined()
   })
 })

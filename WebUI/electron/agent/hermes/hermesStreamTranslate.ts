@@ -67,7 +67,7 @@ export function createHermesStreamTranslator(
   options: HermesStreamTranslatorOptions,
 ): HermesStreamTranslator {
   const pi = createStreamTranslator({
-    // Stamped so the timeline can withhold Regenerate and Delete, which rewind a Pi session.
+    // Stamped so Regenerate and Delete rewind the Hermes session instead of a Pi one.
     emit: (chunk) =>
       options.emit(
         chunk.type === 'start'

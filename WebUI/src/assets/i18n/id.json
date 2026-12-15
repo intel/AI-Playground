@@ -1327,6 +1327,7 @@
   "AGENT_TURN_EDIT_HOST_SHELL": "Balasan ini dijalankan dengan shell sistem yang sebenarnya, sehingga tidak dapat dihapus atau dibuat ulang.",
   "AGENT_TURN_MODEL_DOWNLOAD_DECLINED": "Unduhan model ditolak. Kirim kembali prompt untuk mencoba lagi, atau pilih model yang sudah diunduh.",
   "AGENT_TURN_RESTORE_UNRESTORABLE": "Giliran tersebut dihapus, tetapi berkas-berkas ini tidak dapat dipulihkan: {files}",
+  "AGENT_HERMES_FILES_KEPT": "Percakapan telah diputar mundur, tetapi berkas yang diubah Hermes di folder tetap seperti yang ditinggalkannya.",
   "AGENT_ATTACH_FAILED": "Tidak dapat melampirkan {file}.",
   "AGENT_DOCUMENT_REMOVE": "Hapus {file}",
   "AGENT_DOCUMENT_REMOVE_FAILED": "Tidak dapat menghapus {file}.",

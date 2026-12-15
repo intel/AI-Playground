@@ -113,6 +113,34 @@ describe('sessionTimelineItems destructive actions at the visible end', () => {
     expect(editableOf(items, 'agent', 1)).toBe(true)
   })
 
+  it('offers regenerate, edit and delete on the last Hermes turn, marked for a Hermes rewind', () => {
+    const rows = agentRows('h1', 'u1', 'a1', 'first question', 't1')
+    const answer = rows[1] as { metadata: object; parts: unknown[] }
+    answer.metadata = { ...answer.metadata, harness: 'hermes' }
+    answer.parts = [
+      {
+        type: 'dynamic-tool',
+        toolName: 'write_file',
+        toolCallId: 'c1',
+        state: 'output-available',
+        input: {},
+        output: 'ok',
+      },
+      ...answer.parts,
+    ]
+    const items = sessionTimelineItems(rows, {})
+    const actions = actionsOf(items, 'agent', 0)
+    for (const action of DESTRUCTIVE) expect(actions).toContain(action)
+    expect(editableOf(items, 'agent', 0)).toBe(true)
+    const turn = items.find((item) => item.kind === 'agent') as {
+      footer: { harnessTurn?: object }
+    }
+    expect(turn.footer.harnessTurn).toMatchObject({
+      turnIds: ['t1'],
+      hermes: { usedTools: true },
+    })
+  })
+
   it('strips regenerate, edit and delete from agent turns that are not the last one', () => {
     const rows = [
       ...agentRows('h1', 'u1', 'a1', 'first question', 't1'),

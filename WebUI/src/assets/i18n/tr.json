@@ -1327,6 +1327,7 @@
   "AGENT_TURN_EDIT_HOST_SHELL": "Bu yanıt gerçek sistem kabuğuyla çalıştırıldığı için silinemez veya yeniden oluşturulamaz.",
   "AGENT_TURN_MODEL_DOWNLOAD_DECLINED": "Model indirme reddedildi. Yeniden denemek için istemi tekrar gönderin veya indirilmiş bir model seçin.",
   "AGENT_TURN_RESTORE_UNRESTORABLE": "Tur silindi ancak bu dosyalar geri yüklenemedi: {files}",
+  "AGENT_HERMES_FILES_KEPT": "Konuşma geri alındı, ancak Hermes'in klasörde değiştirdiği dosyalar bıraktığı gibi kalır.",
   "AGENT_ATTACH_FAILED": "{file} eklenemedi.",
   "AGENT_DOCUMENT_REMOVE": "{file} öğesini kaldır",
   "AGENT_DOCUMENT_REMOVE_FAILED": "{file} kaldırılamadı.",

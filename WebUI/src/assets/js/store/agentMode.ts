@@ -1140,17 +1140,26 @@ export const useAgentMode = defineStore(
       return harnessSessionRefs[harnessSessionId] ?? sessions.value[harnessSessionId]?.sessionRef
     }
 
-    function requestTurnDeletion(
-      harnessSessionId: string,
-      turnIds: string[],
-      messageIds: string[],
-    ) {
-      const sessionRef = sessionRefOf(harnessSessionId)
+    function requestTurnDeletion(ref: HarnessTurnRef) {
+      const sessionRef = sessionRefOf(ref.harnessSessionId)
       return window.electronAPI.agentMode.deleteTurns({
         ...(sessionRef ? { sessionRef } : {}),
-        harnessSessionId,
-        turnIds,
-        messageIds,
+        harnessSessionId: ref.harnessSessionId,
+        ...(ref.hermes ? { harness: 'hermes' as const } : {}),
+        turnIds: ref.turnIds,
+        messageIds: ref.messageIds,
+      })
+    }
+
+    /** Hermes has no workspace journal, so a rewind leaves what its tools changed in place. */
+    function noteHermesFilesKept(ref: HarnessTurnRef): void {
+      if (!ref.hermes?.usedTools) return
+      errors.report(new Error('Hermes turn rewound; workspace files left as they were'), {
+        category: 'unknown',
+        code: 'agent/hermes-files-kept',
+        severity: 'info',
+        userMessage: i18n.state.AGENT_HERMES_FILES_KEPT,
+        surface: 'toast',
       })
     }
 
@@ -2254,7 +2263,7 @@ export const useAgentMode = defineStore(
     async function deleteTurns(ref: HarnessTurnRef): Promise<void> {
       const id = ref.harnessSessionId
       const sessionRef = sessionRefOf(id)
-      const result = await requestTurnDeletion(id, ref.turnIds, ref.messageIds)
+      const result = await requestTurnDeletion(ref)
       if (!result.success) {
         // Refusals have a translated line; anything else says what actually
         // failed, so the user can fix the cause (say a locked file) and retry.
@@ -2280,6 +2289,7 @@ export const useAgentMode = defineStore(
           surface: 'toast',
         })
       }
+      noteHermesFilesKept(ref)
       const removed = new Set(ref.messageIds)
       const runtime = turns.runtimeOf(id)
       if (runtime) {
@@ -2895,7 +2905,7 @@ export const useAgentMode = defineStore(
         ...(followUp ? { followUp } : {}),
         ...(settings ? { settings } : {}),
       })
-      if (result.ok) return
+      if (result.ok) return noteHermesFilesKept(ref)
       errors.report(new Error(result.message), {
         category: 'inference',
         code: 'agent/regenerate-failed',

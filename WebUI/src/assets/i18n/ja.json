@@ -1327,6 +1327,7 @@
   "AGENT_TURN_EDIT_HOST_SHELL": "この返信は実際のシステムシェルで実行されたため、削除も再生成もできません。",
   "AGENT_TURN_MODEL_DOWNLOAD_DECLINED": "モデルのダウンロードが拒否されました。再試行するにはプロンプトを再送信するか、ダウンロード済みのモデルを選択してください。",
   "AGENT_TURN_RESTORE_UNRESTORABLE": "ターンは削除されましたが、次のファイルを復元できませんでした: {files}",
+  "AGENT_HERMES_FILES_KEPT": "会話は巻き戻されましたが、Hermes がフォルダー内で変更したファイルはそのままです。",
   "AGENT_ATTACH_FAILED": "{file} を添付できませんでした。",
   "AGENT_DOCUMENT_REMOVE": "{file} を削除",
   "AGENT_DOCUMENT_REMOVE_FAILED": "{file} を削除できませんでした。",

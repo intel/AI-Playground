@@ -22,6 +22,11 @@ describe('repairWorkflowToolInput', () => {
     expect(JSON.parse(repaired!)).toEqual({ prompt: 'a cat', workflow: 'Photo Real' })
   })
 
+  it('drops the media type suffix a tool description lists names with', () => {
+    const out = repairWorkflowToolInput('{"workflow":"Photo Real (image)"}', data)
+    expect(JSON.parse(out!).workflow).toBe('Photo Real')
+  })
+
   it('adds the default when workflow is omitted', () => {
     const repaired = repairWorkflowToolInput('{"prompt":"a cat"}', data)
     expect(JSON.parse(repaired!)).toEqual({ prompt: 'a cat', workflow: 'Draft Image' })

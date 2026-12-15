@@ -1327,6 +1327,7 @@
   "AGENT_TURN_EDIT_HOST_SHELL": "Esta respuesta se ejecutó con el shell real del sistema, por lo que no se puede eliminar ni regenerar.",
   "AGENT_TURN_MODEL_DOWNLOAD_DECLINED": "Se rechazó la descarga del modelo. Vuelva a enviar la instrucción para reintentarlo o elija un modelo ya descargado.",
   "AGENT_TURN_RESTORE_UNRESTORABLE": "El turno se eliminó, pero estos archivos no se pudieron restaurar: {files}",
+  "AGENT_HERMES_FILES_KEPT": "La conversación se rebobinó, pero los archivos que Hermes cambió en la carpeta quedan como los dejó.",
   "AGENT_ATTACH_FAILED": "No se pudo adjuntar {file}.",
   "AGENT_DOCUMENT_REMOVE": "Quitar {file}",
   "AGENT_DOCUMENT_REMOVE_FAILED": "No se pudo quitar {file}.",

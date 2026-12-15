@@ -127,7 +127,7 @@ const reply = (text: string) =>
     { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage },
   )
 
-type Seen = { system: string; workflowEnum: unknown; toolResults: unknown[] }
+type Seen = { system: string; request: string; workflowEnum: unknown; toolResults: unknown[] }
 
 /** A specialist that calls comfyUI with each of `workflows` in turn (null: none), then reports. */
 function scriptedSpecialist(workflows: (string | null)[]): Seen[] {
@@ -140,6 +140,11 @@ function scriptedSpecialist(workflows: (string | null)[]): Seen[] {
         { inputSchema: { properties: { workflow: { enum?: unknown } } } } | undefined
       seen.push({
         system: typeof system === 'string' ? system : '',
+        request: prompt
+          .filter((m) => m.role === 'user')
+          .flatMap((m) => m.content)
+          .map((part) => (part.type === 'text' ? part.text : ''))
+          .join('\n'),
         workflowEnum: comfy?.inputSchema.properties.workflow.enum,
         toolResults: prompt
           .filter((m) => m.role === 'tool')
@@ -375,5 +380,48 @@ describe('a media call that leaves out the workflow', () => {
 
     expect(executeToolInRenderer).not.toHaveBeenCalled()
     expect(presetsRun()).toEqual(['Draft Image'])
+  })
+})
+
+describe('a media request that drops the preset the user named', () => {
+  function holdWithPrompt(prompt: string) {
+    holdMediaSpecialist(
+      SESSION,
+      'turn-1',
+      {
+        catalog: structuredClone(CATALOG),
+        chatModel: { backend: 'llamaCPP', modelId: 'm', baseUrl: 'http://127.0.0.1:39101' },
+        keepModelsLoaded: false,
+      },
+      prompt,
+    )
+  }
+
+  it('tells the specialist which preset the user asked for', async () => {
+    holdWithPrompt('generate a fancy image of a dog')
+    const seen = scriptedSpecialist([])
+
+    await (await mediaTool()).execute('m1', { request: 'Generate an image of a dog' }, signal)
+
+    expect(seen[0].request).toContain('The user asked for the "Fancy" preset.')
+  })
+
+  it('runs that preset when the specialist picks the default', async () => {
+    holdWithPrompt('generate a fancy image of a dog')
+    scriptedSpecialist(['Draft Image'])
+    executeToolInRenderer.mockResolvedValue({ enabled: true })
+
+    await (await mediaTool()).execute('m1', { request: 'Generate an image of a dog' }, signal)
+
+    expect(presetsRun()).toEqual(['Fancy'])
+  })
+
+  it('adds nothing when the request already names the preset', async () => {
+    holdWithPrompt('generate a fancy image of a dog')
+    const seen = scriptedSpecialist([])
+
+    await (await mediaTool()).execute('m1', { request: 'A Fancy image of a dog' }, signal)
+
+    expect(seen[0].request).not.toContain('The user asked for')
   })
 })

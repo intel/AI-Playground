@@ -28,11 +28,45 @@ async function prepare(
 }
 
 /** Every media tool and workflow on, then the media specialist on or off. */
-function mediaTools(app: AppDriver, specialist: boolean): () => Promise<void> {
+function mediaTools(
+  app: AppDriver,
+  specialist: boolean,
+  defaultImagePreset?: string,
+): () => Promise<void> {
   return async () => {
     expect(await app.tools.applyDefaultTools(), 'the Media tools should be offered').toBe(true)
     await app.tools.setMediaSpecialist(specialist)
+    if (defaultImagePreset) {
+      await app.tools.setDefaultWorkflow('Generate media', defaultImagePreset)
+    }
   }
+}
+
+// Hermes' model drops the preset from the `media` request, or copies the default into
+// `generateImage`'s workflow; the user's own words have to decide.
+for (const specialist of [true, false]) {
+  const tool = specialist ? 'media' : 'generateImage'
+  test(
+    `${tool}: runs the preset the prompt names, not the default`,
+    { tag: '@hermes' },
+    async ({ app }) => {
+      test.setTimeout(60 * 60_000)
+      await prepare(app, {
+        capabilities: ['Media generation'],
+        configure: mediaTools(app, specialist, 'Dummy Image (test)'),
+      })
+
+      await app.hermes.toolTurn(
+        'generate a draft image of a dog',
+        { [tool]: [tool] },
+        MainPage.IMAGE_TIMEOUT + 10 * 60_000,
+      )
+      const card = app.main.toolCallCards([tool]).first()
+      await card.getByText(/^Tool call - /).click()
+      await expect(card).toContainText('Draft Image')
+      await expect(card).not.toContainText('Dummy Image')
+    },
+  )
 }
 
 test.describe('Hermes with AI Playground tools', { tag: '@hermes' }, () => {

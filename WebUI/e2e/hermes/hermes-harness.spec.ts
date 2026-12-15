@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures'
 import { LLAMACPP_ONLY_TAG } from '../chatBackend'
 import { captureOpenedUrls, expectDashboardChatLive, openedUrls } from '../hermesDashboard'
+import { HermesDriver } from '../hermesDriver'
 
 // The Hermes harness itself: it installs from the wizard, an Assistant Session can choose
 // it, a plain text turn runs on it, and the choice locks once the Session has run. The
@@ -11,6 +12,14 @@ const DASHBOARD_START = 5 * 60_000
 const CHAT_LIVE = 90_000
 
 const HAIKU = 'Write a haiku about a lighthouse keeper. Reply with the haiku only, no tools.'
+
+const OPENING = 'Say hello in one short sentence, no tools.'
+const CODE_WORD = 'AMBERFALCON'
+const REMEMBER = `Remember this code word for later: ${CODE_WORD}. Reply with OK only, no tools.`
+// "Memory" in the prompt reads to a small model as an order not to recall the conversation.
+const RECALL =
+  'What code word did I give you earlier in this conversation? Reply with the code word ' +
+  'only, or NONE if I gave you none. Do not call any tools.'
 
 /** Agent presets that run on Pi only (their preset names, unbranded). */
 const PI_ONLY_AGENT_PRESETS = ['Game Agent', 'Quick Coder', 'Overview Agent'] as const
@@ -35,12 +44,48 @@ test.describe('Hermes harness', { tag: '@hermes' }, () => {
       await app.hermes.harness.expectLockedOn('Hermes Agent')
       await app.settings.close()
     })
+  })
 
-    await test.step('A Hermes turn offers no Regenerate, which would rewind a Pi session', async () => {
-      await expect(app.main.assistantResponses.last()).toBeVisible()
-      await expect(
-        app.main.assistantResponses.last().getByRole('button', { name: 'Regenerate' }),
-      ).toHaveCount(0)
+  // Hermes keeps its own copy of the conversation, so Delete and Regenerate have to rewind it
+  // there too, or the model would still remember what the timeline no longer shows.
+  test('Delete and Regenerate take a turn out of what Hermes remembers', async ({ app }) => {
+    test.setTimeout(60 * 60_000)
+
+    await app.installAllBackends()
+    await app.hermes.ensureInstalled()
+
+    const ready = await app.hermes.prepareAssistant({})
+    test.skip(!ready, 'Assistant is not offered in this product mode')
+
+    await test.step('Hermes remembers a code word from an earlier turn', async () => {
+      // The Session's folder is named after its first prompt, and Hermes is told its folder.
+      await app.hermes.runTurn(OPENING)
+      await app.hermes.expectReply()
+      await app.hermes.runTurn(REMEMBER)
+      await app.hermes.expectReply()
+      await app.hermes.runTurn(RECALL)
+      expect(await app.hermes.expectReply(), 'the control recall should know it').toContain(
+        CODE_WORD,
+      )
+    })
+
+    await test.step('Delete takes out both turns, newest first', async () => {
+      await app.main.deleteLastTurn()
+      await app.main.deleteLastTurn()
+      await expect(app.main.assistantResponses).toHaveCount(1)
+    })
+
+    await test.step('Hermes no longer knows the code word', async () => {
+      await app.hermes.runTurn(RECALL)
+      expect(await app.hermes.expectReply()).not.toContain(CODE_WORD)
+    })
+
+    await test.step('Regenerate replaces that answer, and Hermes still does not know it', async () => {
+      await app.main.regenerateLastTurn()
+      await app.main.waitUntilIdle(HermesDriver.TURN_TIMEOUT)
+      await app.main.assertNoGenerationError()
+      await expect(app.main.assistantResponses).toHaveCount(2)
+      expect(await app.hermes.expectReply()).not.toContain(CODE_WORD)
     })
   })
 

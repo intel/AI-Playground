@@ -2,6 +2,7 @@ import { ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
 import { app, BrowserWindow } from 'electron'
 import getPort, { portNumbers } from 'get-port'
 import type { LocalSettings } from '../../kernel/localSettings.ts'
@@ -20,6 +21,7 @@ import {
   configModelDefault,
   HERMES_MIN_CONTEXT,
   HERMES_PROXY_MODEL,
+  hermesGatewayBusy,
   hermesShellEnv,
   staleGatewayReason,
   type HermesEndpoint,
@@ -32,6 +34,8 @@ const FRONTEND_BUILD_TIMEOUT_MS = 20 * 60_000
 const FRONTEND_BUILD_MARKER = 'AIPG_BUILDING_HERMES_FRONTENDS'
 const DASHBOARD_BUILD_LINE = 'Building web UI'
 const CONFIG_WATCH_DEBOUNCE_MS = 300
+const GATEWAY_HEALTH_TIMEOUT_MS = 5000
+const GATEWAY_IDLE_POLL_MS = 1000
 
 // Hermes' own builders, so its freshness receipts decide: current builds are left alone, and a
 // later change to the checkout is still rebuilt lazily by Hermes itself.
@@ -357,6 +361,11 @@ export class HermesBackendService extends LongLivedPythonApiService {
     return { bin: this.hermesBin, env: this.childEnv(), cwd: this.hermesHome }
   }
 
+  /** The venv's Python as the gateway runs, for scripts that speak to it through Hermes' client. */
+  python(): HermesCli {
+    return { bin: this.venvPythonPath, env: this.childEnv(), cwd: this.hermesHome }
+  }
+
   private childEnv(): NodeJS.ProcessEnv {
     const pathSep = process.platform === 'win32' ? ';' : ':'
     return {
@@ -539,11 +548,52 @@ export class HermesBackendService extends LongLivedPythonApiService {
     }
   }
 
+  private async gatewayIsBusy(): Promise<boolean> {
+    try {
+      const response = await fetch(`${this.baseUrl}/health/detailed`, {
+        headers: { authorization: `Bearer ${this.apiKey}` },
+        signal: AbortSignal.timeout(GATEWAY_HEALTH_TIMEOUT_MS),
+      })
+      return response.ok && hermesGatewayBusy(await response.json())
+    } catch {
+      // A gateway that cannot answer is gone or wedged; neither has work worth waiting for.
+      return false
+    }
+  }
+
+  /** Resolves once the running gateway has no work in flight, which a restart would kill. */
+  private async waitForIdleGateway(signal?: AbortSignal, onWaiting?: () => void): Promise<void> {
+    let waiting = false
+    while (this.currentStatus === 'running' && (await this.gatewayIsBusy())) {
+      if (!waiting) {
+        waiting = true
+        this.appLogger.info('Waiting for the Hermes gateway to finish its work', this.name)
+        onWaiting?.()
+      }
+      await pause(GATEWAY_IDLE_POLL_MS, undefined, { signal })
+    }
+  }
+
+  /** Follows a Workspace rename, so a gateway started before the next run opens the folder. */
+  followWorkspaceRename(from: string, to: string): void {
+    const dir = this.runSettings.workspaceDir
+    if (!dir) return
+    const relative = path.relative(path.resolve(from), path.resolve(dir))
+    if (relative.startsWith('..') || path.isAbsolute(relative)) return
+    this.runSettings = { ...this.runSettings, workspaceDir: path.join(path.resolve(to), relative) }
+    if (this.endpoints) this.writeRuntimeConfig(this.runSettings)
+  }
+
   /**
    * Starts the gateway for the run {@link prepareRun} set up, restarting one that serves another
-   * tool set or folder: Hermes discovers MCP tools and reads `terminal.cwd` only at startup.
+   * tool set or folder: Hermes discovers MCP tools and reads `terminal.cwd` only at startup. A
+   * restart first waits for the gateway's own work, such as a dashboard chat or post-turn review.
    */
-  async startForRun(catalog: string, onStarting?: () => void): Promise<BackendStatus> {
+  async startForRun(
+    catalog: string,
+    hooks: { signal?: AbortSignal; onWaiting?: () => void; onStarting?: () => void } = {},
+  ): Promise<BackendStatus> {
+    const { signal, onWaiting, onStarting } = hooks
     const stale = staleGatewayReason(
       {
         toolCatalog: this.gatewayToolCatalog,
@@ -558,6 +608,7 @@ export class HermesBackendService extends LongLivedPythonApiService {
     )
     if (this.currentStatus === 'running' && stale) {
       this.appLogger.info(`The ${stale} changed; restarting the Hermes gateway`, this.name)
+      await this.waitForIdleGateway(signal, onWaiting)
       onStarting?.()
       await super.stop()
     } else if (this.currentStatus !== 'running') {

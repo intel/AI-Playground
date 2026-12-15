@@ -9,7 +9,7 @@ import { jsonSchema, tool } from '@ai-sdk/provider-utils'
 import type { JSONSchema7, LanguageModelV4Prompt } from '@ai-sdk/provider'
 import { appLoggerInstance } from '../observability/logger'
 import { createToolAgent, type ToolAgentEvent, type ToolAgentRunOptions } from '@/lib/toolAgent'
-import { presetNamedIn, repairWorkflowToolInput } from '@/lib/comfyToolRepair'
+import { presetNamedIn, repairWorkflowToolInput, workflowForCall } from '@/lib/comfyToolRepair'
 import { slimItemSettings } from '@/lib/mediaAgentResult'
 import type {
   ChatToolSpec,
@@ -50,6 +50,8 @@ type MediaAgentRunArgs = MediaAgentRunRequest & {
   declinedWorkflows?: Set<string>
   /** The Turn's Enable Requests; without it nothing switched off is offered. */
   enableGate?: EnableGate
+  /** The user's prompt to the parent turn, whose `request` can drop a preset the user named. */
+  userPrompt?: string
 }
 
 type RepairData = MediaAgentRunRequest['repairData']
@@ -311,8 +313,12 @@ async function runMediaAgentBracket(
   const repairData = request.enableGate
     ? request.repairData
     : withoutSwitchedOff(request.repairData)
+  const named = presetOnlyTheUserNamed(request, repairData)
   const inner: MediaAgentRunArgs = {
     ...request,
+    request: named
+      ? `${request.request}\n\nThe user asked for the "${named}" preset.`
+      : request.request,
     repairData,
     declinedWorkflows: request.declinedWorkflows ?? new Set<string>(),
   }
@@ -326,15 +332,17 @@ async function runMediaAgentBracket(
       !isMediaSpecialistTool(spec.name) ||
       !request.repairData?.[spec.name]?.toolSwitchedOff,
   )
-  const tools = innerComfyTools(toolSpecs, repairData, async (spec, input, exec) => {
-    appLogger.info(
-      `specialist calls ${spec.name} with workflow ${JSON.stringify(workflowOf(input))}`,
-      'mediaAgent',
-      true,
-    )
+  const tools = innerComfyTools(toolSpecs, repairData, async (spec, asked, exec) => {
     if (!isMediaSpecialistTool(spec.name)) {
       throw new Error(`${spec.name} is not a media specialist tool`)
     }
+    const input = withRequestedWorkflow(asked, inner.request, repairData?.[spec.name])
+    appLogger.info(
+      `specialist calls ${spec.name} with workflow ${JSON.stringify(workflowOf(asked))}` +
+        (input === asked ? '' : `; running ${JSON.stringify(workflowOf(input))}`),
+      'mediaAgent',
+      true,
+    )
     if (
       repairData?.[spec.name]?.toolSwitchedOff &&
       !(await inner.enableGate?.grant(
@@ -358,7 +366,7 @@ async function runMediaAgentBracket(
     name: 'mediaAgent',
     system: () =>
       request.system +
-      guidelinesSection(request.guidelines, request.request) +
+      guidelinesSection(request.guidelines, inner.request) +
       switchedOffSection(repairData),
     tools: () => tools,
     maxSteps: 6,
@@ -375,7 +383,7 @@ async function runMediaAgentBracket(
   const model = createMainChatModel(request.model)
   const result = await agent.run({
     model: vision ? model : hideImagesFromModel(model),
-    request: request.request,
+    request: inner.request,
     priorMessages,
     ...(request.readMediaAsDataUri
       ? {
@@ -402,6 +410,35 @@ function safeParse(json: string): unknown {
   } catch {
     return null
   }
+}
+
+/** A preset the user's prompt names that the parent's request dropped. */
+function presetOnlyTheUserNamed(
+  request: MediaAgentRunArgs,
+  repairData: RepairData,
+): string | undefined {
+  if (!request.userPrompt) return undefined
+  const offered = MEDIA_SPECIALIST_TOOLS.flatMap((tool) => {
+    const data = repairData?.[tool]
+    return data ? offeredWorkflows(data) : []
+  })
+  const named = presetNamedIn(request.userPrompt, offered)
+  return named && !presetNamedIn(request.request, [named]) ? named : undefined
+}
+
+function withRequestedWorkflow(
+  input: unknown,
+  requestText: string,
+  data: WorkflowRepairData | undefined,
+): unknown {
+  if (!data || !input || typeof input !== 'object') return input
+  const workflow = workflowForCall(
+    (input as { workflow?: unknown }).workflow,
+    requestText,
+    offeredWorkflows(data),
+    data.defaultWorkflow,
+  )
+  return workflow ? { ...input, workflow } : input
 }
 
 // A model that leaves out the workflow would get the default, even for a request naming a preset.

@@ -1,4 +1,4 @@
-import type { UIMessage } from 'ai'
+import { isToolUIPart, type UIMessage } from 'ai'
 import type { ChannelKind } from '@/assets/js/store/channels/types'
 import {
   compactionOutputOf,
@@ -638,13 +638,15 @@ function withAnswers(
   return turns
 }
 
-function harnessTurnOf(turn: AgentTurn): HarnessTurnRef | undefined {
-  if (answeredByHermes(turn.answers)) return undefined
+function harnessTurnOf(turn: AgentTurn): HarnessTurnRef {
   return {
     harnessSessionId: turn.harnessSessionId,
     ...(turn.prompt ? { promptId: turn.id } : {}),
     messageIds: [...(turn.prompt ? [turn.id] : []), ...turn.answers.map((answer) => answer.id)],
     turnIds: harnessTurnIds(turn.answers),
+    ...(answeredByHermes(turn.answers)
+      ? { hermes: { usedTools: turn.answers.some((answer) => answer.parts.some(isToolUIPart)) } }
+      : {}),
   }
 }
 

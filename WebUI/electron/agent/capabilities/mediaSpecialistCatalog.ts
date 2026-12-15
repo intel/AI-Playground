@@ -23,7 +23,11 @@ export function mediaSpecialistSetup(config: AgentModeTurnConfig): MediaSpeciali
 }
 
 /** No `enableGate` where nobody can be asked: the specialist is then offered only what is on. */
-export type MediaSpecialist = MediaSpecialistSetup & { enableGate?: EnableGate }
+export type MediaSpecialist = MediaSpecialistSetup & {
+  enableGate?: EnableGate
+  /** The user's prompt: the parent's `request` can leave out a preset the user named. */
+  prompt?: string
+}
 
 const held = createTurnHold<MediaSpecialist>()
 
@@ -31,6 +35,7 @@ export function holdMediaSpecialist(
   sessionId: string,
   turnId: string,
   setup: MediaSpecialistSetup | null,
+  prompt = '',
 ): void {
   if (!setup) {
     held.release(sessionId)
@@ -38,7 +43,7 @@ export function holdMediaSpecialist(
   }
   const offered = switchedOffTargets(setup.catalog.repairData)
   const enableGate = createEnableGate(offered, askEnableInSession(sessionId))
-  held.hold(sessionId, turnId, { ...setup, enableGate })
+  held.hold(sessionId, turnId, { ...setup, enableGate, prompt })
 }
 
 /** A yes also switches the item on in the catalog the Turn's next `media` call runs with. */

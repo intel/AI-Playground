@@ -131,6 +131,8 @@ export type HarnessTurnRef = {
   promptId?: string
   messageIds: string[]
   turnIds: string[]
+  /** Set for Hermes, whose rewind takes back the conversation but not the files it changed. */
+  hermes?: { usedTools: boolean }
 }
 
 /** A settled media or speech turn's timeline messages, and the files only it produced. */

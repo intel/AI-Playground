@@ -257,13 +257,39 @@ describe('a direct media call that names no workflow', () => {
     expect(presetsRun()).toEqual(['Draft Image'])
   })
 
-  it('keeps a workflow the model named over one the prompt names', async () => {
+  it('runs the preset the prompt names over the default the model copied', async () => {
     holdDirectMediaTurn(SESSION, 'turn-1', [GENERATE], 'Generate a fancy image of a dog')
+    executeToolInRenderer.mockResolvedValue({ enabled: true })
 
     await (await generateTool()).execute('c1', { workflow: 'Draft Image', prompt: 'a dog' }, signal)
 
-    expect(executeToolInRenderer).not.toHaveBeenCalled()
+    expect(presetsRun()).toEqual(['Fancy'])
+  })
+
+  it('runs the listed preset a workflow names with its media type suffix', async () => {
+    holdDirectMediaTurn(SESSION, 'turn-1', [GENERATE], 'Generate an image of a dog')
+
+    await (
+      await generateTool()
+    ).execute('c1', { workflow: 'Draft Image (image)', prompt: 'a dog' }, signal)
+
     expect(presetsRun()).toEqual(['Draft Image'])
+  })
+
+  it('keeps another preset the model picked over one the prompt names', async () => {
+    const spec = { ...GENERATE, allowedWorkflows: ['Draft Image', 'Photo'] }
+    setMediaCatalogProvider(async () => ({
+      comfy: new Map(
+        [preset('Draft Image'), preset('Fancy'), preset('Photo')].map((p) => [p.name, p]),
+      ),
+      chat: new Map(),
+    }))
+    holdDirectMediaTurn(SESSION, 'turn-1', [spec], 'Generate a fancy image of a dog')
+
+    await (await generateTool(spec)).execute('c1', { workflow: 'Photo', prompt: 'a dog' }, signal)
+
+    expect(executeToolInRenderer).not.toHaveBeenCalled()
+    expect(presetsRun()).toEqual(['Photo'])
   })
 })
 

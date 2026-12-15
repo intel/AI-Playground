@@ -31,7 +31,7 @@ export function harnessTurnIds(answers: UIMessage[]): string[] {
   })
 }
 
-/** Hermes keeps its own history, which Regenerate and Delete cannot rewind. */
+/** Hermes keeps its own history, which Regenerate and Delete rewind through Hermes. */
 export function answeredByHermes(answers: UIMessage[]): boolean {
   return answers.some(
     (answer) => (answer.metadata as { harness?: unknown } | undefined)?.harness === 'hermes',

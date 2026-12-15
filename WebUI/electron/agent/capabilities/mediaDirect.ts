@@ -8,7 +8,7 @@ import {
 import { loadPi } from '../piRuntime.ts'
 import type { AgentToolSpec, CapabilityHost } from './types.ts'
 import { switchedOffMediaPresetsSection } from '@/types/agentCapabilities'
-import { presetNamedIn } from '@/lib/comfyToolRepair'
+import { workflowForCall } from '@/lib/comfyToolRepair'
 import { appLoggerInstance } from '../../observability/logger.ts'
 import {
   runInProcessComfyTool,
@@ -28,19 +28,15 @@ export { setMediaCatalogProvider, resetMediaCatalogProviderForTest }
 
 type DirectArgs = InProcessComfyArgs & { sourceImagePath?: unknown }
 
-// A call without a workflow would get the default, even when the user named a preset.
-function presetNamedInPrompt(
+// Models leave the workflow out, copy the default, or copy a listed name with its suffix, even when
+// the user named a preset.
+function workflowForPrompt(
   args: DirectArgs,
   spec: AgentToolSpec,
   prompt: string | undefined,
 ): string | undefined {
-  if (!prompt || (typeof args.workflow === 'string' && args.workflow.trim() !== '')) {
-    return undefined
-  }
-  return presetNamedIn(prompt, [
-    ...(spec.allowedWorkflows ?? []),
-    ...(spec.switchedOffWorkflows ?? []),
-  ])
+  const offered = [...(spec.allowedWorkflows ?? []), ...(spec.switchedOffWorkflows ?? [])]
+  return workflowForCall(args.workflow, prompt ?? '', offered, spec.defaultWorkflow)
 }
 
 async function runDirectTool(
@@ -54,10 +50,10 @@ async function runDirectTool(
   const isEdit = spec.name === 'editImage'
   const turn = host.media.directMedia()
   const current = turn?.specs.get(spec.name) ?? spec
-  const named = presetNamedInPrompt(rawArgs, current, turn?.prompt)
+  const named = workflowForPrompt(rawArgs, current, turn?.prompt)
   if (named) {
     appLoggerInstance.info(
-      `${spec.name} named no workflow; using "${named}" from the prompt`,
+      `${spec.name} asked for workflow ${JSON.stringify(rawArgs.workflow)}; running "${named}"`,
       'mediaDirect',
       true,
     )

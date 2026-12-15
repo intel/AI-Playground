@@ -140,7 +140,7 @@ describe('Hermes turns in the timeline', () => {
     )
   })
 
-  it('offers no Regenerate or Delete for a Hermes answer', () => {
+  it('offers Regenerate and Delete for the newest Hermes answer', () => {
     const answer = {
       id: 'a',
       role: 'assistant',
@@ -150,11 +150,17 @@ describe('Hermes turns in the timeline', () => {
     expect(answeredByHermes([answer])).toBe(true)
     const footer = agentFooter('hello', {
       answer,
-      harnessTurn: undefined,
+      harnessTurn: {
+        harnessSessionId: 's1',
+        promptId: 'p',
+        messageIds: ['p', 'a'],
+        turnIds: ['t1'],
+        hermes: { usedTools: false },
+      },
       latest: true,
       canSpeak: true,
     })
-    expect(footer.actions).toEqual(['copy', 'speak'])
+    expect(footer.actions).toEqual(['copy', 'speak', 'regenerate', 'delete'])
   })
 })
 

@@ -60,6 +60,7 @@ export async function buildDelegatedMediaTool(
           conversationKey: host.sessionId,
           origin: 'agent',
           request,
+          ...(specialist.prompt ? { userPrompt: specialist.prompt } : {}),
           sourceImage: sourceImageFromInput(dispatchInput.sourceImagePath),
           system: specialist.catalog.system,
           model: specialist.chatModel,

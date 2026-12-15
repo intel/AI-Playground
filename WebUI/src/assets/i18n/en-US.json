@@ -1327,6 +1327,7 @@
   "AGENT_TURN_EDIT_HOST_SHELL": "This reply ran with the real system shell, so it cannot be deleted or regenerated.",
   "AGENT_TURN_MODEL_DOWNLOAD_DECLINED": "The model download was declined. Send the prompt again to retry, or choose a downloaded model.",
   "AGENT_TURN_RESTORE_UNRESTORABLE": "The turn was deleted, but these files could not be restored: {files}",
+  "AGENT_HERMES_FILES_KEPT": "The conversation was rewound, but files Hermes changed in the folder stay as it left them.",
   "AGENT_ATTACH_FAILED": "Could not attach {file}.",
   "AGENT_DOCUMENT_REMOVE": "Remove {file}",
   "AGENT_DOCUMENT_REMOVE_FAILED": "Could not remove {file}.",

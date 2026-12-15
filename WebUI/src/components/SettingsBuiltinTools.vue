@@ -163,6 +163,7 @@
                       <button
                         type="button"
                         role="radio"
+                        :aria-label="`Default: ${workflow.name}`"
                         :aria-checked="isDefaultWorkflow(builtinTool.name, workflow)"
                         :disabled="
                           !isToolActive(builtinTool.name) ||

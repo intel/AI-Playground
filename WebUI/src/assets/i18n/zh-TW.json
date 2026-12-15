@@ -1327,6 +1327,7 @@
   "AGENT_TURN_EDIT_HOST_SHELL": "此回覆使用了真實系統 Shell 執行，因此無法刪除或重新產生。",
   "AGENT_TURN_MODEL_DOWNLOAD_DECLINED": "模型下載已被拒絕。重新傳送提示詞以重試，或選擇一個已下載的模型。",
   "AGENT_TURN_RESTORE_UNRESTORABLE": "該輪已刪除，但下列檔案無法還原：{files}",
+  "AGENT_HERMES_FILES_KEPT": "對話已倒回，但 Hermes 在資料夾中變更的檔案維持原樣。",
   "AGENT_ATTACH_FAILED": "無法附加 {file}。",
   "AGENT_DOCUMENT_REMOVE": "移除 {file}",
   "AGENT_DOCUMENT_REMOVE_FAILED": "無法移除 {file}。",

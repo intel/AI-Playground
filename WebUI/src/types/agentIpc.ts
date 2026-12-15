@@ -146,6 +146,8 @@ export const AgentToolSpecSchema = z.object({
 export const DeleteAgentTurnsRequestSchema = z.object({
   sessionRef: z.string().optional(),
   harnessSessionId: z.string(),
+  /** Absent means Pi. */
+  harness: z.enum(['pi', 'hermes']).optional(),
   turnIds: z.array(z.string()),
   messageIds: z.array(z.string()),
 })

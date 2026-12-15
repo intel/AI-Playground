@@ -1327,6 +1327,7 @@
   "AGENT_TURN_EDIT_HOST_SHELL": "Diese Antwort wurde mit der echten System-Shell ausgeführt und kann daher weder gelöscht noch neu generiert werden.",
   "AGENT_TURN_MODEL_DOWNLOAD_DECLINED": "Der Modell-Download wurde abgelehnt. Senden Sie den Prompt erneut, um es noch einmal zu versuchen, oder wählen Sie ein bereits heruntergeladenes Modell.",
   "AGENT_TURN_RESTORE_UNRESTORABLE": "Der Durchlauf wurde gelöscht, aber diese Dateien konnten nicht wiederhergestellt werden: {files}",
+  "AGENT_HERMES_FILES_KEPT": "Die Unterhaltung wurde zurückgesetzt, aber Dateien, die Hermes im Ordner geändert hat, bleiben so, wie es sie hinterlassen hat.",
   "AGENT_ATTACH_FAILED": "{file} konnte nicht angehängt werden.",
   "AGENT_DOCUMENT_REMOVE": "{file} entfernen",
   "AGENT_DOCUMENT_REMOVE_FAILED": "{file} konnte nicht entfernt werden.",

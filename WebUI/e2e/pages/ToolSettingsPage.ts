@@ -137,6 +137,23 @@ export class ToolSettingsPage {
     return true
   }
 
+  /** Make `workflow` its slot's default, the preset a call that names none runs. */
+  async setDefaultWorkflow(
+    toolName: (typeof WORKFLOW_TOOLS)[number],
+    workflow: string,
+  ): Promise<void> {
+    await this.expand(
+      this.region.getByRole('button', { name: `${toolName} workflows`, exact: true }),
+      this.workflowGroup(toolName),
+    )
+    const radio = this.workflowGroup(toolName).getByRole('radio', {
+      name: `Default: ${workflow}`,
+      exact: true,
+    })
+    if ((await radio.getAttribute('aria-checked')) !== 'true') await radio.click()
+    await expect(radio).toHaveAttribute('aria-checked', 'true')
+  }
+
   /**
    * App defaults: every shown tool on except Capture screenshot, MCP on where the
    * preset has the switch, and every workflow re-enabled. Returns false when no tool

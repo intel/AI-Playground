@@ -21,6 +21,7 @@ import { aipgToolsFor, withoutSwitchedOffMedia } from './hermesAipgTools.ts'
 import { ownedMediaSource } from '../capabilities/mediaTurnSource.ts'
 import { onGeneratedMedia } from '../generatedMedia.ts'
 import { agentTurns } from '../piAgentState.ts'
+import { onWorkspaceRenamed } from '../../session/workspaceRenames.ts'
 import {
   recordDashboardMedia,
   recordDashboardToolResult,
@@ -156,6 +157,8 @@ export function wireHermesService(next: HermesBackendService): void {
     },
   })
 }
+
+onWorkspaceRenamed((from, to) => service?.followWorkspaceRename(from, to))
 
 export function hermesService(): HermesBackendService | null {
   return service

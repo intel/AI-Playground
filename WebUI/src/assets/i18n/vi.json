@@ -1327,6 +1327,7 @@
   "AGENT_TURN_EDIT_HOST_SHELL": "Câu trả lời này chạy bằng shell hệ thống thật nên không thể xóa hoặc tạo lại.",
   "AGENT_TURN_MODEL_DOWNLOAD_DECLINED": "Đã từ chối tải xuống mô hình. Gửi lại lời nhắc để thử lại hoặc chọn một mô hình đã tải xuống.",
   "AGENT_TURN_RESTORE_UNRESTORABLE": "Đã xóa lượt đó, nhưng không thể khôi phục các tệp sau: {files}",
+  "AGENT_HERMES_FILES_KEPT": "Cuộc trò chuyện đã được tua lại, nhưng các tệp Hermes đã thay đổi trong thư mục vẫn giữ nguyên như nó để lại.",
   "AGENT_ATTACH_FAILED": "Không thể đính kèm {file}.",
   "AGENT_DOCUMENT_REMOVE": "Xóa {file}",
   "AGENT_DOCUMENT_REMOVE_FAILED": "Không thể xóa {file}.",

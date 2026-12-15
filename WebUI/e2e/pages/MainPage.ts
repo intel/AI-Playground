@@ -169,6 +169,16 @@ export class MainPage {
     await this.expectTurnStarted()
   }
 
+  /** Delete the last assistant turn, prompt and answer, and wait for it to leave the timeline. */
+  async deleteLastTurn(): Promise<void> {
+    const before = await this.assistantResponses.count()
+    // The turn's footer sits beside its response article, not inside it; only the last turn offers Delete.
+    const button = this.page.getByRole('button', { name: 'Delete', exact: true }).last()
+    await expect(button).toBeEnabled({ timeout: 15_000 })
+    await button.click()
+    await expect(this.assistantResponses).toHaveCount(before - 1, { timeout: 60_000 })
+  }
+
   /**
    * Fingerprint of a rendered TTS result's audio — a hash of the bytes the player's `src`
    * serves, so equal fingerprints mean byte-identical audio.

@@ -1327,6 +1327,7 @@
   "AGENT_TURN_EDIT_HOST_SHELL": "คำตอบนี้รันด้วยเชลล์ของระบบจริง จึงลบหรือสร้างใหม่ไม่ได้",
   "AGENT_TURN_MODEL_DOWNLOAD_DECLINED": "การดาวน์โหลดโมเดลถูกปฏิเสธ ส่งพรอมต์อีกครั้งเพื่อลองใหม่ หรือเลือกโมเดลที่ดาวน์โหลดแล้ว",
   "AGENT_TURN_RESTORE_UNRESTORABLE": "ลบรอบดังกล่าวแล้ว แต่กู้คืนไฟล์เหล่านี้ไม่ได้: {files}",
+  "AGENT_HERMES_FILES_KEPT": "ย้อนบทสนทนาแล้ว แต่ไฟล์ที่ Hermes เปลี่ยนในโฟลเดอร์ยังคงอยู่ตามที่มันทิ้งไว้",
   "AGENT_ATTACH_FAILED": "แนบ {file} ไม่ได้",
   "AGENT_DOCUMENT_REMOVE": "นำ {file} ออก",
   "AGENT_DOCUMENT_REMOVE_FAILED": "นำ {file} ออกไม่ได้",

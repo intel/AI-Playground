@@ -147,3 +147,26 @@ export function staleGatewayReason(
   if (running.toolSearch !== next.toolSearch) return 'tool search setting'
   return null
 }
+
+const workCount = (value: unknown) => (typeof value === 'number' && value > 0 ? value : 0)
+
+/**
+ * Whether the gateway's `GET /health/detailed` reports work in flight. `active_agents` comes from
+ * a heartbeat file, so the live queue counts are read as well.
+ */
+export function hermesGatewayBusy(health: unknown): boolean {
+  if (!health || typeof health !== 'object') return false
+  const body = health as {
+    gateway_busy?: unknown
+    active_agents?: unknown
+    readiness?: { checks?: { background_queues?: Record<string, unknown> } }
+  }
+  if (body.gateway_busy === true || workCount(body.active_agents) > 0) return true
+  const queues = body.readiness?.checks?.background_queues ?? {}
+  return (
+    workCount(queues.active_api_runs) +
+      workCount(queues.active_delegations) +
+      workCount(queues.process_completions) >
+    0
+  )
+}
