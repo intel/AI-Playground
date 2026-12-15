@@ -30,11 +30,14 @@ const BLOG_PROMPT =
   'Build a webpage in the style of modern tech blog that summarizes recent AI news from the ' +
   'last week. Make the entire page local with images and site sources'
 
+// The guide's prompt never asks for the image to go into the page, yet its review expects it at
+// the top of the blog, and Hermes only generates it; the last sentence is the test's, not the PDF's.
 const titleImagePrompt = (preset: string) =>
   "Read over this blog post and I'd like to create a visually impactful title image for it " +
   'that reflects the information and news happening in AI. Think as a designer and imagine ' +
   'what would be a visually impactful image for this post. Write out a details description ' +
-  `for the image. Then use ${preset} to generate this at 16:9 ratio`
+  `for the image. Then use ${preset} to generate this at 16:9 ratio. ` +
+  'Then add it as the title image at the top of the blog page.'
 
 /** Hermes refuses a smaller window (HERMES_MIN_CONTEXT). */
 const HERMES_MIN_CONTEXT = 65_536
