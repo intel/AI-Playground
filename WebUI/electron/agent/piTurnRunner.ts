@@ -91,7 +91,8 @@ import {
   setTurnChatBackendLoad,
 } from '../chat/chatReadiness.ts'
 import { turnAttachments, withAttachmentReferences } from './workspaceAttachments.ts'
-import { answerMetrics, collectAgentCallTimings } from './piCallTiming.ts'
+import { collectAgentCallTimings } from './piCallTiming.ts'
+import { answerMetrics } from './callTiming.ts'
 import { markHarnessTurn, rewindHarnessTurn } from './harnessTurns.ts'
 import { removeHistoryEntries } from '../session/sessionHistory.ts'
 import { removeTimelineMessagesOfTurn } from '../session/sessionTimeline.ts'

@@ -4,7 +4,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { openAiApiBase } from '@/lib/inferenceApiBase'
 import { HERMES_PROXY_MODEL } from '../../adapters/backends/hermesConfig.ts'
 import { outputBudgetFor } from '../piOutputBudget.ts'
-import { summarize, TAIL_LIMIT } from '../piCallTiming.ts'
+import { callTimer } from '../callTiming.ts'
 import type { LlamaCppTimings } from '../../chat/turnEngine.ts'
 
 // Hermes reads its `base_url` once, when the gateway starts, but AIPG's LLM server moves port on
@@ -27,7 +27,7 @@ export type HermesProxyTarget = {
   maxOutputTokens?: number
   /** Token counts of each completion the server answered, as it reported them. */
   onUsage?: (usage: CompletionUsage) => void
-  /** Each streamed completion's speeds, for the turn's metrics footer. */
+  /** Each completion's speeds, for the turn's metrics footer. */
   onCallTimings?: (timings: LlamaCppTimings) => void
 }
 
@@ -160,32 +160,35 @@ function usageWatcher(streaming: boolean, report: (usage: CompletionUsage) => vo
   }
 }
 
-/** Reads a streamed completion's speeds off its final event, the way Pi's calls are timed. */
-function timingWatcher(startedAt: number, report: (timings: LlamaCppTimings) => void) {
-  const decoder = new TextDecoder()
-  let firstChunkAt = 0
-  let tail = ''
+function timingWatcher(
+  startedAt: number,
+  streaming: boolean,
+  report: (timings: LlamaCppTimings) => void,
+) {
+  const timer = callTimer(startedAt, streaming)
   return {
-    write(chunk: Uint8Array) {
-      if (!firstChunkAt) firstChunkAt = Date.now()
-      tail = (tail + decoder.decode(chunk, { stream: true })).slice(-TAIL_LIMIT)
-    },
+    write: (chunk: Uint8Array) => timer.write(chunk),
     end() {
-      const timings = summarize(tail, startedAt, firstChunkAt, Date.now())
+      const timings = timer.end()
       if (timings) report(timings)
     },
   }
 }
 
-/** A watcher callback must never break the reply it is reading. */
 function guarded<T>(report: (value: T) => void): (value: T) => void {
   return (value) => {
     try {
       report(value)
     } catch {
-      // ignored on purpose
+      // a watcher callback must never break the reply it is reading
     }
   }
+}
+
+/** The dashboard keeps using a finished turn's model, but must not report into that turn. */
+function withoutTurnCallbacks(target: HermesProxyTarget): HermesProxyTarget {
+  const { onUsage: _onUsage, onCallTimings: _onCallTimings, ...rest } = target
+  return rest
 }
 
 async function modelList(
@@ -275,8 +278,8 @@ export async function startHermesLlmProxy(
       const watchers = completion
         ? [
             ...(target.onUsage ? [usageWatcher(streaming, guarded(target.onUsage))] : []),
-            ...(target.onCallTimings && streaming
-              ? [timingWatcher(requestedAt, guarded(target.onCallTimings))]
+            ...(target.onCallTimings
+              ? [timingWatcher(requestedAt, streaming, guarded(target.onCallTimings))]
               : []),
           ]
         : []
@@ -305,7 +308,7 @@ export async function startHermesLlmProxy(
     key,
     setTarget(next) {
       turnTarget = next
-      if (next) lastTurnTarget = next
+      if (next) lastTurnTarget = withoutTurnCallbacks(next)
     },
     setIdleTarget(next) {
       idleTarget = next

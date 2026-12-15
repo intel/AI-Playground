@@ -121,8 +121,17 @@ Local agent turns run on Pi (`electron/agent/`). The model is registered by `piM
 - `copySamplingParams` (`piModelRuntime.ts`) copies the bag per session and adds
   `timings_per_token` on llama.cpp — the planning phase mutates it, and the turn config is the
   session-reuse key; timings feed the metrics footer and `piCallTiming.ts`.
-- Hermes turns get the same footer metrics: its LLM proxy reads each streamed completion's final
-  event with `piCallTiming.summarize`, and the turn runner stamps `answerMetrics` on the finish.
+- Hermes turns get the same footer metrics: its LLM proxy times each completion (streamed or JSON)
+  with `callTiming.ts`'s `callTimer`, and the runner's compute window starts when the run is
+  submitted, so gateway start-up is left out, as Pi's footer leaves out session setup.
+- Hermes targets go through `copySamplingParams` with their backend, so llama.cpp gets
+  `timings_per_token` there too.
+- A finished turn's target keeps serving the dashboard without its `onUsage`/`onCallTimings`
+  callbacks, so later dashboard chats don't report into that turn. A dashboard chat sent while a
+  turn runs still does: the proxy can't tell it from the turn's own calls, and it's rare enough to
+  accept.
+- Hermes call speeds stay out of Laminar: Hermes has no spans, and `recordAgentCallStats` would
+  stamp them on the next Pi span.
 - OVMS `num_assistant_tokens` is dropped while MTP is not armed (`llmServerMtpArmed`) — a server
   launched without the draft graph fails requests that ask for drafted tokens.
 - Test sampling against request bodies recorded by a fake server
