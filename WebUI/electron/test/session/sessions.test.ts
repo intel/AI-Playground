@@ -31,6 +31,7 @@ const {
   listSessionGroups,
   listSessions,
   moveSessionToGroup,
+  mutateSession,
   onSessionDeleted,
   openSession,
   pinSession,
@@ -114,6 +115,17 @@ describe('Session module', () => {
       harnessSessions: {},
       updateCursors: {},
     })
+  })
+
+  it('leaves session.json untouched when a mutation changes nothing', async () => {
+    const session = await createSession()
+    const file = path.join(dirs.real, session.id, 'session.json')
+    const pretty = JSON.stringify(JSON.parse(await fs.readFile(file, 'utf8')), null, 2)
+    await fs.writeFile(file, pretty, 'utf8')
+
+    await mutateSession(session.id, (current) => current)
+
+    expect(await fs.readFile(file, 'utf8')).toBe(pretty)
   })
 
   it('lists Sessions newest first', async () => {

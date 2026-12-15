@@ -12,12 +12,40 @@ import { appLoggerInstance } from '../observability/logger'
 
 export const fsJsonLogger = appLoggerInstance
 
+const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
+const RENAME_ATTEMPTS = 10
+
+/**
+ * Replaces `to` with `from`. Windows refuses to replace a file another handle holds open (a
+ * concurrent read, an antivirus scan), so those failures are retried briefly; the temp file is
+ * removed when the rename finally fails.
+ */
+export async function renameReplacing(
+  from: string,
+  to: string,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await fs.rename(from, to)
+      return
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? ''
+      if (!TRANSIENT_RENAME_CODES.has(code) || attempt >= RENAME_ATTEMPTS) {
+        await fs.rm(from, { force: true }).catch(() => undefined)
+        throw error
+      }
+      await wait(attempt * 20)
+    }
+  }
+}
+
 /** Torn-write-safe JSON write: a crash mid-write leaves the old file intact. */
 export async function atomicWriteJson(file: string, data: unknown): Promise<void> {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   await fs.mkdir(path.dirname(file), { recursive: true })
   await fs.writeFile(tmp, `${JSON.stringify(data)}\n`, 'utf8')
-  await fs.rename(tmp, file)
+  await renameReplacing(tmp, file)
 }
 
 export type JsonRead =

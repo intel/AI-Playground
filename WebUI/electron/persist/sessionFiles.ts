@@ -12,7 +12,13 @@ import {
   getSessionsDemoDir,
   getSessionsDir,
 } from './userDataPaths.ts'
-import { atomicWriteJson, isSafeFileId, makeWriteChains, readJson } from './fsJsonStore'
+import {
+  atomicWriteJson,
+  isSafeFileId,
+  makeWriteChains,
+  readJson,
+  renameReplacing,
+} from './fsJsonStore'
 import { SessionFileSchema, type SessionFile } from '@/types/sessionIpc'
 
 /**
@@ -154,7 +160,7 @@ export async function writeHistoryLines(id: string, lines: readonly string[]): P
   const file = sessionFolderPaths(id).historyFile
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   await fs.writeFile(tmp, lines.map((line) => `${line}\n`).join(''), 'utf8')
-  await fs.rename(tmp, file)
+  await renameReplacing(tmp, file)
 }
 
 /** The raw `session.json`, exactly as written; throws when it does not exist. */

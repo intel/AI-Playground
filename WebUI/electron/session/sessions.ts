@@ -239,15 +239,16 @@ export async function openSession(id: string): Promise<SessionDocument> {
   return sessionDocumentOf(await readSession(id))
 }
 
-/** Read-modify-write of one `session.json` on that Session's write chain. */
+/** Read-modify-write of one `session.json` on that Session's write chain; unchanged, no write. */
 export async function mutateSession(
   id: string,
   mutate: (file: SessionFile) => SessionFile | Promise<SessionFile>,
 ): Promise<SessionFile> {
   assertSessionId(id)
   return serializeSession(id, async () => {
-    const next = await mutate(await readSession(id))
-    await writeSessionFile(next)
+    const current = await readSession(id)
+    const next = await mutate(current)
+    if (next !== current) await writeSessionFile(next)
     return next
   })
 }
