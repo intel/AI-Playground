@@ -124,12 +124,16 @@ test.describe('Getting Started — Exercise 2: remote news podcast agent', { tag
     }
 
     const schedules = new SessionSchedulesPage(window)
-    await guideStep(window, '5. Schedule: add a daily Schedule for the Agent', async () => {
-      await schedules.add(AGENT, 1, 'days')
-      await expect(schedules.panel).toContainText('Every 1 days')
-    })
-
-    // A daily Schedule left in the e2e profile would fire in a later run.
-    await guideStep(window, 'Cleanup: remove the Schedule', () => schedules.remove(AGENT))
+    try {
+      await guideStep(window, '5. Schedule: add a daily Schedule for the Agent', async () => {
+        await schedules.add(AGENT, 1, 'days')
+        await expect(schedules.panel).toContainText('Every 1 days')
+      })
+    } finally {
+      // A daily Schedule left in the e2e profile would fire in a later run.
+      await guideStep(window, 'Cleanup: remove the Schedule', () =>
+        schedules.removeIfPresent(AGENT),
+      )
+    }
   })
 })

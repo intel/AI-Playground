@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import { fileURLToPath } from 'url'
 import { type ElectronApplication, type Page } from '@playwright/test'
 import { test, expect } from '../fixtures'
 import type { AppDriver } from '../appDriver'
@@ -68,6 +69,45 @@ function imageSources(html: string): string[] {
   return [...html.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)].map((match) => match[1])
 }
 
+/** Every CSS `url(...)` in `text`, e.g. a `background-image`. */
+function cssUrls(text: string): string[] {
+  return [...text.matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi)].map((match) => match[2])
+}
+
+/** A reference as a file path: `file:` URLs converted, other URLs dropped, paths resolved. */
+function referencedFile(dir: string, ref: string): string | undefined {
+  if (/^file:/i.test(ref)) {
+    try {
+      return fileURLToPath(ref)
+    } catch {
+      return undefined
+    }
+  }
+  // Two letters at least, so a Windows drive path is not taken for a URL scheme.
+  if (/^([a-z][a-z\d+.-]+:|\/\/)/i.test(ref)) return undefined
+  return path.resolve(dir, decodeURI(ref.split(/[?#]/)[0]))
+}
+
+/** The canonical path of an existing file, so two spellings of one file compare equal. */
+function canonical(file: string): string | undefined {
+  return fs.existsSync(file) ? fs.realpathSync.native(file) : undefined
+}
+
+/** The files a page displays as images: `<img>` and CSS, inline or in a linked stylesheet. */
+function displayedImageFiles(page: string): string[] {
+  const dir = path.dirname(page)
+  const html = fs.readFileSync(page, 'utf8')
+  const refs = [...imageSources(html), ...cssUrls(html)].map((ref) => referencedFile(dir, ref))
+  const sheets = html.matchAll(/<link\b[^>]*\bhref\s*=\s*["']([^"'?#]+\.css)(?:[?#][^"']*)?["']/gi)
+  for (const [, href] of sheets) {
+    const sheet = referencedFile(dir, href)
+    if (!sheet || !fs.existsSync(sheet)) continue
+    const css = fs.readFileSync(sheet, 'utf8')
+    refs.push(...cssUrls(css).map((ref) => referencedFile(path.dirname(sheet), ref)))
+  }
+  return refs.filter((file): file is string => file !== undefined)
+}
+
 /**
  * Copy the Workspace into the test's output, since global teardown deletes it, and describe how
  * the page refers to images: Hermes may use CSS, a `file://` URL or a path outside the Workspace.
@@ -83,7 +123,7 @@ async function keepWorkspaceEvidence(
   const references = [
     ...html.matchAll(/<img\b[^>]*>|url\(\s*["']?[^"')]+["']?\s*\)|\.(png|jpe?g|webp)\b[^"'\s)]*/gi),
   ].map((match) => match[0].slice(0, 200))
-  const newImages = filesIn(workspace, IMAGES).filter((file) => !imagesBefore.has(file))
+  const newImages = filesIn(workspace, IMAGES).filter((file) => !imagesBefore.has(canonical(file)!))
   return [
     `Workspace copied to ${kept}`,
     `Newest page: ${page ?? '(none)'}`,
@@ -173,7 +213,7 @@ test.describe('Getting Started — Exercise 1: AI blog post via Hermes', { tag: 
       },
     )
 
-    const imagesBefore = new Set(filesIn(workspace, IMAGES))
+    const imagesBefore = new Set(filesIn(workspace, IMAGES).map((file) => canonical(file)!))
     const shownBefore = await app.main.generatedImages.count()
     let dashboard: Page | undefined
     try {
@@ -201,14 +241,16 @@ test.describe('Getting Started — Exercise 1: AI blog post via Hermes', { tag: 
         window,
         '2c. Review: the webpage in the Workspace shows the new title image',
         async () => {
+          // Only an image generated inside the Workspace during this turn counts.
           const hasNewTitleImage = () => {
             const titled = newestPage(workspace)
             if (!titled) return false
-            const dir = path.dirname(titled)
-            return imageSources(fs.readFileSync(titled, 'utf8')).some((src) => {
-              const file = path.resolve(dir, decodeURI(src.split(/[?#]/)[0]))
-              return fs.existsSync(file) && !imagesBefore.has(file)
-            })
+            const generated = new Set(
+              filesIn(workspace, IMAGES)
+                .map((file) => canonical(file))
+                .filter((file) => file !== undefined && !imagesBefore.has(file)),
+            )
+            return displayedImageFiles(titled).some((file) => generated.has(canonical(file)))
           }
           try {
             await expect

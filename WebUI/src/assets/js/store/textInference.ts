@@ -1714,6 +1714,11 @@ export const useTextInference = defineStore(
       // keeps whatever it ran on.
       const pinned = binding !== null && sessionSettings !== null && binding.pinned()
       let restoredDevices = coerceDeviceMap(savedSettings.devices)
+      // Kokoro picks were stored under the OpenVINO service key before it had its own list.
+      const legacyKokoro = restoredDevices['openvino-backend']
+      if (activePreset.value.ttsPreset && legacyKokoro && !restoredDevices[OVMS_TTS_DEVICE_KEY]) {
+        restoredDevices = { ...restoredDevices, [OVMS_TTS_DEVICE_KEY]: legacyKokoro }
+      }
       let seededIntoBag = false
       if (!pinned) {
         const missing = presetDeviceServices().filter((s) => restoredDevices[s] === undefined)

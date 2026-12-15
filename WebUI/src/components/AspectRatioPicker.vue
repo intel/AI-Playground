@@ -57,12 +57,12 @@
             :tabindex="props.disabled ? -1 : 0"
             @click="
               () => {
-                if (!props.disabled) resolutionIndex = i
+                if (!props.disabled && !demoMode.lockSettings) resolutionIndex = i
               }
             "
             @keydown.enter.space.prevent="
               () => {
-                if (!props.disabled) resolutionIndex = i
+                if (!props.disabled && !demoMode.lockSettings) resolutionIndex = i
               }
             "
             :className="

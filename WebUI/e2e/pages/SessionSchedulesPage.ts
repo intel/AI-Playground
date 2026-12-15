@@ -54,4 +54,19 @@ export class SessionSchedulesPage {
       .click()
     await expect(this.activeSwitch(agent)).toHaveCount(0)
   }
+
+  /** Remove `agent`'s schedule when there is one, e.g. after an `add` that failed part-way. */
+  async removeIfPresent(agent: string): Promise<void> {
+    if (await this.dialog.isVisible()) {
+      await this.page.keyboard.press('Escape')
+      await expect(this.dialog).toBeHidden()
+    }
+    await this.open()
+    const removeButton = this.panel.getByRole('button', {
+      name: `Remove schedule of ${agent}`,
+      exact: true,
+    })
+    if ((await removeButton.count()) === 0) return
+    await this.remove(agent)
+  }
 }

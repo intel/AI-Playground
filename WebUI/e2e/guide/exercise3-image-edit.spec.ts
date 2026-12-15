@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures'
 import type { AppDriver } from '../appDriver'
 import { MainPage } from '../pages/MainPage'
@@ -23,12 +24,66 @@ async function generate(app: AppDriver, prompt: string): Promise<void> {
   await expect.poll(() => app.main.generatedImages.count()).toBeGreaterThan(before)
 }
 
-async function referenceSource(app: AppDriver): Promise<string | null> {
+/** The `src` of every generated result in the Viewport, oldest first. */
+function resultSources(app: AppDriver): Promise<string[]> {
+  return app.main.generatedImages.evaluateAll((images) =>
+    images.map((image) => (image as HTMLImageElement).src),
+  )
+}
+
+/**
+ * Which of `candidates` the reference image shows, compared by pixels so a fitted or imported
+ * copy still matches its original; -1 when none is close. Edits resemble their source, so the
+ * nearest one is what counts, not merely a close one.
+ */
+function nearestImage(page: Page, reference: string, candidates: string[]): Promise<number> {
+  return page.evaluate(
+    async ([reference, candidates]) => {
+      const SIZE = 32
+      const pixels = async (src: string) => {
+        const image = new Image()
+        image.crossOrigin = 'anonymous'
+        image.src = src
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = SIZE
+        const context = canvas.getContext('2d')!
+        context.drawImage(image, 0, 0, SIZE, SIZE)
+        return context.getImageData(0, 0, SIZE, SIZE).data
+      }
+      const target = await pixels(reference)
+      const distances = await Promise.all(
+        candidates.map(async (src) => {
+          const other = await pixels(src)
+          let sum = 0
+          for (let i = 0; i < target.length; i++) sum += Math.abs(target[i] - other[i])
+          return sum / target.length
+        }),
+      )
+      const best = Math.min(...distances)
+      return best < 24 ? distances.lastIndexOf(best) : -1
+    },
+    [reference, candidates] as const,
+  )
+}
+
+/** Assert the Image Edit reference shows the newest generated result. */
+async function expectReferenceIsNewestResult(app: AppDriver, page: Page, message: string) {
+  const results = await resultSources(app)
   await app.settings.open('Attributes')
   await expect(app.settings.referenceImage, 'the edit should have a source image').toBeVisible()
-  const src = await app.settings.referenceImage.getAttribute('src')
+  await expect
+    .poll(
+      async () => {
+        const reference = await app.settings.referenceImage.evaluate(
+          (image) => (image as HTMLImageElement).src,
+        )
+        return nearestImage(page, reference, results)
+      },
+      { message },
+    )
+    .toBe(results.length - 1)
   await app.settings.close()
-  return src
 }
 
 test.describe('Getting Started — Exercise 3: iterate editing an image', { tag: '@guide' }, () => {
@@ -67,21 +122,24 @@ test.describe('Getting Started — Exercise 3: iterate editing an image', { tag:
       app.main.postNewestResultToImageEdit(),
     )
 
-    let source: string | null = null
     await guideStep(window, `6. Select ${profile.editPreset} from the toolbar`, async () => {
       const offered = await app.main.selectPreset('Image Edit', profile.editPreset)
       test.skip(!offered, `"${profile.editPreset}" is not offered in this product mode`)
-      source = await referenceSource(app)
+      await expectReferenceIsNewestResult(
+        app,
+        window,
+        'the edit should start from the posted tiger',
+      )
     })
 
     for (const [index, prompt] of EDITS.entries()) {
       await guideStep(window, `${7 + index}. Edit by prompt "${prompt}" and generate`, async () => {
         await generate(app, prompt)
-        // The Session's newest image becomes the next edit's source.
-        await app.settings.open('Attributes')
-        await expect(app.settings.referenceImage).not.toHaveAttribute('src', source ?? '')
-        await app.settings.close()
-        source = await referenceSource(app)
+        await expectReferenceIsNewestResult(
+          app,
+          window,
+          'the next edit should start from the result just generated',
+        )
       })
     }
   })
