@@ -51,31 +51,54 @@ export function guideProfile(): GuideProfile {
   return profile
 }
 
+/** Where the caller of the function asking was called from, read off the (source-mapped) stack. */
+function callerLocation(): { file: string; line: number; column: number } | undefined {
+  const frame = new Error().stack?.split('\n')[3]
+  const match = frame?.match(/at (?:.*? \()?(.+?):(\d+):(\d+)\)?$/)
+  return match ? { file: match[1], line: Number(match[2]), column: Number(match[3]) } : undefined
+}
+
 /**
  * A guide step, ending with a screenshot of every open window of the app, attached to the step,
- * whether it passed or not: a trace of an Electron app shows no UI.
+ * whether it passed or not: a trace of an Electron app shows no UI. The step is located at its
+ * line in the spec, not here, and is also a group in the Electron trace, which has no steps.
  */
 export async function guideStep<T>(
   window: Page,
   title: string,
   body: () => Promise<T>,
 ): Promise<T> {
-  return test.step(title, async () => {
-    try {
-      return await body()
-    } finally {
-      const open = window
-        .context()
-        .pages()
-        .filter((page) => !page.isClosed())
-      for (const [index, page] of open.entries()) {
-        const shot = await page.screenshot().catch(() => undefined)
-        if (!shot) continue
-        const name = open.length > 1 ? `${title} (window ${index + 1})` : title
-        await test.info().attach(name, { body: shot, contentType: 'image/png' })
+  const location = callerLocation()
+  return test.step(
+    title,
+    async () => {
+      const tracing = window.context().tracing
+      const grouped = await tracing.group(title, { location }).then(
+        () => true,
+        () => false,
+      )
+      try {
+        return await body()
+      } finally {
+        await screenshotEveryWindow(window, title)
+        if (grouped) await tracing.groupEnd().catch(() => {})
       }
-    }
-  })
+    },
+    { location },
+  )
+}
+
+async function screenshotEveryWindow(window: Page, title: string): Promise<void> {
+  const open = window
+    .context()
+    .pages()
+    .filter((page) => !page.isClosed())
+  for (const [index, page] of open.entries()) {
+    const shot = await page.screenshot().catch(() => undefined)
+    if (!shot) continue
+    const name = open.length > 1 ? `${title} (window ${index + 1})` : title
+    await test.info().attach(name, { body: shot, contentType: 'image/png' })
+  }
 }
 
 /** "Click New Session from Session Panel", and let its switch to Assistant land. */
