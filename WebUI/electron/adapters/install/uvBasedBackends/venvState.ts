@@ -31,25 +31,48 @@ function venvIsWritable(venvDir: string): boolean {
   }
 }
 
-/** `pyvenv.cfg` `home` is the base interpreter. Missing is fine; unreadable is not. */
-function venvHomeIsReadable(venvDir: string): boolean {
+/** `pyvenv.cfg` `home`, the base interpreter's folder. */
+function venvHome(venvDir: string): string | undefined {
   let raw: string
   try {
     raw = fs.readFileSync(path.join(venvDir, 'pyvenv.cfg'), 'utf-8')
   } catch {
-    return true
+    return undefined
   }
   const line = raw.split(/\r?\n/).find((entry) => entry.trim().toLowerCase().startsWith('home'))
-  if (!line) return true
+  if (!line) return undefined
   const value = line.slice(line.indexOf('=') + 1).trim()
-  if (!value) return true
-  const home = path.isAbsolute(value) ? value : path.resolve(venvDir, value)
+  if (!value) return undefined
+  return path.isAbsolute(value) ? value : path.resolve(venvDir, value)
+}
+
+/** Missing is fine; unreadable is not. */
+function venvHomeIsReadable(venvDir: string): boolean {
+  const home = venvHome(venvDir)
+  if (!home) return true
   try {
     fs.readdirSync(home)
     return true
   } catch {
     return false
   }
+}
+
+/**
+ * The full version of the uv-managed CPython a venv runs, e.g. `3.14.6`. `home` may be uv's
+ * minor-version link (`cpython-3.14-…`), which installing a newer patch repoints, so it is resolved;
+ * `version_info` keeps the patch the venv was made with.
+ */
+export function venvManagedPythonVersion(venvDir: string): string | undefined {
+  const home = venvHome(venvDir)
+  if (!home) return undefined
+  let resolved: string
+  try {
+    resolved = fs.realpathSync(home)
+  } catch {
+    return undefined
+  }
+  return /cpython-(\d+\.\d+\.\d+)-/.exec(resolved)?.[1]
 }
 
 /**

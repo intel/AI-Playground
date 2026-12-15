@@ -307,4 +307,19 @@ describe('the thinking switch', () => {
       reasoning_effort: 'low',
     })
   })
+
+  it("drops Hermes' own effort for a local model, which takes the model's from its kwargs", () => {
+    const local = { ...target, local: true }
+    const turn = rewriteCompletionBody({ ...body, reasoning_effort: 'medium' }, local)
+    expect(turn).not.toHaveProperty('reasoning_effort')
+    expect(turn.chat_template_kwargs).toEqual({ enable_thinking: true, reasoning_effort: 'low' })
+    const title = rewriteCompletionBody({ ...body, reasoning_effort: 'none' }, local)
+    expect(title).not.toHaveProperty('reasoning_effort')
+    expect(title.chat_template_kwargs).toMatchObject({ enable_thinking: false })
+  })
+
+  it('passes it through to a cloud model', () => {
+    const rewritten = rewriteCompletionBody({ ...body, reasoning_effort: 'medium' }, target)
+    expect(rewritten.reasoning_effort).toBe('medium')
+  })
 })

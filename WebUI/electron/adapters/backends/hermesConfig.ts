@@ -33,6 +33,11 @@ export type HermesConfigInput = {
    * Hermes' default.
    */
   toolSearch?: boolean
+  /**
+   * The checkout's config schema version. Hermes reads an unstamped config as too old to migrate,
+   * one stamped below its own re-runs migrations, and one above it as written by a newer Hermes.
+   */
+  configVersion?: number
 }
 
 /** `hermes-acp` minus everything that reads or writes the disk or runs code. */
@@ -53,6 +58,7 @@ const HERMES_TOOLSETS_WITHOUT_FILES = [
 export function buildHermesConfig(input: HermesConfigInput): Record<string, unknown> {
   const baseUrl = `${input.llm.url}/v1`
   const config: Record<string, unknown> = {
+    ...(input.configVersion !== undefined && { _config_version: input.configVersion }),
     model: {
       default: input.model ?? HERMES_PROXY_MODEL,
       provider: `custom:${HERMES_PROXY_PROVIDER}`,
@@ -102,6 +108,12 @@ export function configModelDefault(text: string): string | undefined {
   if (typeof model === 'string') return model || undefined
   const value = (model as { default?: unknown } | undefined)?.default
   return typeof value === 'string' && value ? value : undefined
+}
+
+/** The `_config_version` default in the source of Hermes' `hermes_cli/config_defaults.py`. */
+export function hermesConfigVersion(configDefaultsSource: string): number | undefined {
+  const match = /^\s*["']_config_version["']\s*:\s*(\d+)/m.exec(configDefaultsSource)
+  return match ? Number(match[1]) : undefined
 }
 
 /** Hermes' `.env`: the API server is the only platform AIPG turns on. */

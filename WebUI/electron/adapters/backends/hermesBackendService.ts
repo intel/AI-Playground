@@ -7,7 +7,13 @@ import { app, BrowserWindow } from 'electron'
 import getPort, { portNumbers } from 'get-port'
 import type { LocalSettings } from '../../kernel/localSettings.ts'
 import { GitService, LongLivedPythonApiService, createEnhancedErrorDetails } from './service.ts'
-import { aipgBaseDir, syncUpstreamProject, venvIsUsable } from '../install/uvBasedBackends/uv.ts'
+import {
+  aipgBaseDir,
+  ensureManagedPython,
+  syncUpstreamProject,
+  venvIsUsable,
+  venvManagedPythonVersion,
+} from '../install/uvBasedBackends/uv.ts'
 import {
   spawnBackend,
   terminateProcessTree,
@@ -21,6 +27,7 @@ import {
   configModelDefault,
   HERMES_MIN_CONTEXT,
   HERMES_PROXY_MODEL,
+  hermesConfigVersion,
   hermesGatewayBusy,
   hermesShellEnv,
   staleGatewayReason,
@@ -28,7 +35,9 @@ import {
 } from './hermesConfig.ts'
 
 const HERMES_REMOTE = 'https://github.com/NousResearch/hermes-agent.git'
-const HERMES_PYTHON = '3.14'
+// A full patch: a minor alone reuses any managed 3.14 already installed, down to 3.14.4, whose
+// SQLite 3.50.4 has the WAL-reset corruption bug Hermes warns about (3.14.9 ships 3.53.1).
+const HERMES_PYTHON = '3.14.9'
 const DASHBOARD_READY_TIMEOUT_MS = 2 * 60_000
 const FRONTEND_BUILD_TIMEOUT_MS = 20 * 60_000
 const FRONTEND_BUILD_MARKER = 'AIPG_BUILDING_HERMES_FRONTENDS'
@@ -92,6 +101,12 @@ export type HermesRunSettings = {
   toolSearch?: boolean
 }
 
+function isOlderPython(running: string, pinned: string): boolean {
+  const [a, b] = [running, pinned].map((version) => version.split('.').map(Number))
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]
+  return false
+}
+
 export class HermesBackendService extends LongLivedPythonApiService {
   readonly serviceFolder = 'hermes-agent'
   readonly serviceDir = path.resolve(path.join(aipgBaseDir, this.serviceFolder))
@@ -118,6 +133,8 @@ export class HermesBackendService extends LongLivedPythonApiService {
   private gatewayToolSearch: boolean | undefined = undefined
   private runSettings: HermesRunSettings = {}
   private writtenModel: string | undefined = undefined
+  private checkoutConfigVersion: number | null | undefined = undefined
+  private pythonUpgradeTried = false
   private configWatcher: fs.FSWatcher | null = null
   private configWatchTimer: ReturnType<typeof setTimeout> | null = null
   private dashboardHooks: HermesDashboardHooks = {}
@@ -292,6 +309,42 @@ export class HermesBackendService extends LongLivedPythonApiService {
       await this.git.run(['-C', this.serviceDir, 'fetch', 'origin'])
     }
     await this.git.run(['-C', this.serviceDir, 'checkout', '--force', this.revision])
+    this.checkoutConfigVersion = undefined
+  }
+
+  /**
+   * A venv set up before the patch pin runs uv's `cpython-3.14` link, which installing the pin
+   * repoints, so it moves to the pinned Python without a reinstall. Tried once per app run.
+   */
+  private async upgradeOutdatedPython(): Promise<void> {
+    if (this.pythonUpgradeTried) return
+    this.pythonUpgradeTried = true
+    const running = venvManagedPythonVersion(this.pythonEnvDir)
+    if (!running || !isOlderPython(running, HERMES_PYTHON)) return
+    this.appLogger.info(`Hermes runs Python ${running}; installing ${HERMES_PYTHON}`, this.name)
+    try {
+      await ensureManagedPython(HERMES_PYTHON)
+    } catch (error) {
+      this.appLogger.warn(`cannot install Python ${HERMES_PYTHON}: ${error}`, this.name)
+    }
+  }
+
+  /** Read from the checkout rather than pinned here, so it moves with the Hermes pin. */
+  private configVersion(): number | undefined {
+    if (this.checkoutConfigVersion === undefined) {
+      const source = path.join(this.serviceDir, 'hermes_cli', 'config_defaults.py')
+      const version = fs.existsSync(source)
+        ? hermesConfigVersion(fs.readFileSync(source, 'utf-8'))
+        : undefined
+      if (version === undefined) {
+        this.appLogger.warn(
+          'no _config_version in the Hermes checkout; config.yaml unstamped',
+          this.name,
+        )
+      }
+      this.checkoutConfigVersion = version ?? null
+    }
+    return this.checkoutConfigVersion ?? undefined
   }
 
   /** Writes the next run's `config.yaml`, also used when the gateway has to start for it. */
@@ -313,6 +366,7 @@ export class HermesBackendService extends LongLivedPythonApiService {
       workspaceDir: run.workspaceDir,
       fileTools: run.fileTools,
       toolSearch: run.toolSearch,
+      configVersion: this.configVersion(),
     })
     this.writtenModel = run.model ?? HERMES_PROXY_MODEL
     fs.writeFileSync(path.join(this.hermesHome, 'config.yaml'), JSON.stringify(config, null, 2))
@@ -394,6 +448,7 @@ export class HermesBackendService extends LongLivedPythonApiService {
     this.gatewayToolCatalog = this.pendingToolCatalog
     this.gatewayWorkspaceDir = this.runSettings.workspaceDir
     this.gatewayToolSearch = this.runSettings.toolSearch
+    await this.upgradeOutdatedPython()
     await this.resolveEndpoints()
     fs.mkdirSync(this.hermesHome, { recursive: true })
     fs.writeFileSync(path.join(this.hermesHome, '.env'), buildHermesEnv(this.port, this.apiKey))

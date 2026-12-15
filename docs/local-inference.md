@@ -64,6 +64,9 @@ the result as `samplingRequestBody`; agent turns get the same via `buildSampling
 - `reasoning_effort` is sent only when the turn thinks — a turn without a trace has nothing to size.
 - Reasoning effort travels with the model, not the preset, and is set for the agent case (Qwen3.8
   recommends `low`) — an agent pays for thinking on every step, chat once per reply.
+- Hermes' own `reasoning_effort` (its default `medium`, or a level picked in its dashboard) is
+  dropped for local models and reaches only cloud ones — Qwen4's template rejects levels it does
+  not take, and the model's recommended effort already rides `chat_template_kwargs`.
 
 ## llama-server flags
 

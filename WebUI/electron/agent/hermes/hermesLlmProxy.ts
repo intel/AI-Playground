@@ -22,6 +22,8 @@ export type HermesProxyTarget = {
   headers?: Record<string, string>
   /** Recommended sampling for that model, merged over every completion body. */
   samplingParams?: Record<string, unknown>
+  /** A local server, whose depth rides `chat_template_kwargs`; Hermes' own effort is dropped. */
+  local?: boolean
   contextWindow?: number
   /** Output cap for a request that names none; Hermes sends none, so a looping model runs to n_ctx. */
   maxOutputTokens?: number
@@ -107,6 +109,9 @@ export function rewriteCompletionBody(
       enable_thinking: false,
     }
   }
+  // Hermes sends `medium` when no effort is configured, and templates that take only some levels
+  // (Qwen4) reject it, costing a failed request per gateway start before Hermes drops the field.
+  if (target.local) delete rewritten.reasoning_effort
   const uncapped = body.max_tokens === undefined && body.max_completion_tokens === undefined
   if (target.maxOutputTokens && uncapped) {
     rewritten.max_tokens = target.contextWindow

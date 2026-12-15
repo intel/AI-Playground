@@ -8,6 +8,7 @@ import {
   requireUsableVenv,
   venvInterpreterPath,
   venvIsUsable,
+  venvManagedPythonVersion,
 } from '../../../adapters/install/uvBasedBackends/venvState'
 
 const tempDirs: string[] = []
@@ -86,6 +87,29 @@ describe('venvIsUsable', () => {
     fs.writeFileSync(venvInterpreterPath(venvDir), '')
     fs.writeFileSync(path.join(venvDir, 'pyvenv.cfg'), `home = ${home}\n`)
     expect(venvIsUsable(venvDir)).toBe(true)
+  })
+})
+
+describe('venvManagedPythonVersion', () => {
+  it("follows uv's minor-version link to the patch it points at", () => {
+    const root = createTempDir()
+    const patchDir = path.join(root, 'cpython-3.14.9-windows-x86_64-none')
+    const minorLink = path.join(root, 'cpython-3.14-windows-x86_64-none')
+    fs.mkdirSync(patchDir)
+    fs.symlinkSync(patchDir, minorLink, 'junction')
+    const venvDir = path.join(root, '.venv')
+    fs.mkdirSync(venvDir)
+    fs.writeFileSync(
+      path.join(venvDir, 'pyvenv.cfg'),
+      `home = ${minorLink}
+version_info = 3.14.4
+`,
+    )
+    expect(venvManagedPythonVersion(venvDir)).toBe('3.14.9')
+  })
+
+  it('is undefined without a pyvenv.cfg', () => {
+    expect(venvManagedPythonVersion(createTempDir())).toBeUndefined()
   })
 })
 

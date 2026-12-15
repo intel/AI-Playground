@@ -45,6 +45,7 @@ export function hermesProxyTarget(
     baseUrl: () => llmServerBaseUrl(modelConfig.backend!) ?? modelConfig.baseUrl,
     model: modelConfig.model,
     samplingParams: copySamplingParams(modelConfig.samplingParams, modelConfig.backend),
+    local: true,
     contextWindow,
     maxOutputTokens: outputTokenBudget(contextWindow, 'local'),
     ...extras,

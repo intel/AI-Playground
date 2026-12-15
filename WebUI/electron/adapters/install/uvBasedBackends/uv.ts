@@ -8,7 +8,7 @@ import { spawn } from 'child_process'
 import z from 'zod'
 import { removeBrokenVenv, venvInterpreterPath, venvIsUsable } from './venvState.ts'
 
-export { venvInterpreterPath, venvIsUsable } from './venvState.ts'
+export { venvInterpreterPath, venvIsUsable, venvManagedPythonVersion } from './venvState.ts'
 
 export const aipgBaseDir = app.isPackaged
   ? packagedResourcesRoot()
