@@ -4,6 +4,8 @@ import { timingSafeEqual } from 'node:crypto'
 import { openAiApiBase } from '@/lib/inferenceApiBase'
 import { HERMES_PROXY_MODEL } from '../../adapters/backends/hermesConfig.ts'
 import { outputBudgetFor } from '../piOutputBudget.ts'
+import { summarize, TAIL_LIMIT } from '../piCallTiming.ts'
+import type { LlamaCppTimings } from '../../chat/turnEngine.ts'
 
 // Hermes reads its `base_url` once, when the gateway starts, but AIPG's LLM server moves port on
 // every GPU swap. The proxy is the fixed address it is given; each request is re-rooted on the
@@ -25,6 +27,8 @@ export type HermesProxyTarget = {
   maxOutputTokens?: number
   /** Token counts of each completion the server answered, as it reported them. */
   onUsage?: (usage: CompletionUsage) => void
+  /** Each streamed completion's speeds, for the turn's metrics footer. */
+  onCallTimings?: (timings: LlamaCppTimings) => void
 }
 
 export type CompletionUsage = {
@@ -156,6 +160,34 @@ function usageWatcher(streaming: boolean, report: (usage: CompletionUsage) => vo
   }
 }
 
+/** Reads a streamed completion's speeds off its final event, the way Pi's calls are timed. */
+function timingWatcher(startedAt: number, report: (timings: LlamaCppTimings) => void) {
+  const decoder = new TextDecoder()
+  let firstChunkAt = 0
+  let tail = ''
+  return {
+    write(chunk: Uint8Array) {
+      if (!firstChunkAt) firstChunkAt = Date.now()
+      tail = (tail + decoder.decode(chunk, { stream: true })).slice(-TAIL_LIMIT)
+    },
+    end() {
+      const timings = summarize(tail, startedAt, firstChunkAt, Date.now())
+      if (timings) report(timings)
+    },
+  }
+}
+
+/** A watcher callback must never break the reply it is reading. */
+function guarded<T>(report: (value: T) => void): (value: T) => void {
+  return (value) => {
+    try {
+      report(value)
+    } catch {
+      // ignored on purpose
+    }
+  }
+}
+
 async function modelList(
   current: HermesProxyTarget | null,
   listModels: HermesLlmProxyOptions['listModels'],
@@ -225,6 +257,7 @@ export async function startHermesLlmProxy(
       }
       Object.assign(headers, target.headers)
       const upstreamPath = url.pathname.replace(/^\/v1/, '') + url.search
+      const requestedAt = Date.now()
       const upstream = await fetch(`${openAiApiBase(live)}${upstreamPath}`, {
         method: req.method,
         headers,
@@ -237,25 +270,21 @@ export async function startHermesLlmProxy(
       })
       res.writeHead(upstream.status, outHeaders)
       if (!upstream.body) return res.end()
-      const onUsage = target.onUsage
-      const watcher =
-        onUsage && upstream.ok && upstreamPath.startsWith('/chat/completions')
-          ? usageWatcher(
-              (upstream.headers.get('content-type') ?? '').includes('event-stream'),
-              (usage) => {
-                try {
-                  onUsage(usage)
-                } catch {
-                  // a usage reader must never break the reply it is reading
-                }
-              },
-            )
-          : undefined
+      const completion = upstream.ok && upstreamPath.startsWith('/chat/completions')
+      const streaming = (upstream.headers.get('content-type') ?? '').includes('event-stream')
+      const watchers = completion
+        ? [
+            ...(target.onUsage ? [usageWatcher(streaming, guarded(target.onUsage))] : []),
+            ...(target.onCallTimings && streaming
+              ? [timingWatcher(requestedAt, guarded(target.onCallTimings))]
+              : []),
+          ]
+        : []
       for await (const chunk of upstream.body) {
         res.write(chunk)
-        watcher?.write(chunk)
+        for (const watcher of watchers) watcher.write(chunk)
       }
-      watcher?.end()
+      for (const watcher of watchers) watcher.end()
       res.end()
     } catch (error) {
       if (res.headersSent) return res.destroy()

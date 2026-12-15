@@ -17,6 +17,18 @@ type Fake = {
   close: () => Promise<void>
 }
 
+const TIMINGS = {
+  cache_n: 800,
+  prompt_n: 400,
+  prompt_ms: 120,
+  prompt_per_token_ms: 0.3,
+  prompt_per_second: 3333,
+  predicted_n: 34,
+  predicted_ms: 680,
+  predicted_per_token_ms: 20,
+  predicted_per_second: 50,
+}
+
 async function fakeServer(reply: string): Promise<Fake> {
   const bodies: Record<string, unknown>[] = []
   const headers: http.IncomingHttpHeaders[] = []
@@ -32,7 +44,9 @@ async function fakeServer(reply: string): Promise<Fake> {
       res.write('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n')
       // split mid-line, as a real stream can be
       res.write(`data: {"choices":[],"usa`)
-      res.end(`ge":${JSON.stringify(usage)}}\n\ndata: [DONE]\n\n`)
+      res.end(
+        `ge":${JSON.stringify(usage)},"timings":${JSON.stringify(TIMINGS)}}\n\ndata: [DONE]\n\n`,
+      )
       return
     }
     res.writeHead(200, { 'content-type': 'application/json' })
@@ -197,6 +211,28 @@ describe('Hermes LLM proxy', () => {
       { prompt_tokens: 1200, completion_tokens: 34 },
       { prompt_tokens: 1200, completion_tokens: 34 },
     ])
+  })
+
+  it("reports a streamed completion's llama.cpp timings, and none for a JSON reply", async () => {
+    const upstream = await fakeServer('ok')
+    cleanup.push(upstream.close)
+    const seen: unknown[] = []
+    const p = await proxy()
+    p.setTarget({
+      baseUrl: () => upstream.url,
+      model: 'm.gguf',
+      onCallTimings: (timings) => seen.push(timings),
+    })
+
+    await (await complete(p)).text()
+    const streamed = await fetch(`${p.url}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'aipg-local', stream: true, messages: [] }),
+    })
+    expect(await streamed.text()).toContain('[DONE]')
+
+    expect(seen).toEqual([TIMINGS])
   })
 })
 

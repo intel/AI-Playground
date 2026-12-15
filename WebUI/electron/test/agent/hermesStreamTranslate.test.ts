@@ -158,6 +158,33 @@ describe('context occupancy', () => {
   })
 })
 
+describe('answer metrics', () => {
+  it("carries the turn's timings and compute window on the finish", () => {
+    const chunks: StreamChunk[] = []
+    const translator = createHermesStreamTranslator({ emit: (chunk) => chunks.push(chunk) })
+    translator.handle({ event: 'message.delta', delta: 'hi' })
+    translator.handle({ event: 'run.completed', output: 'hi' })
+    const timings = {
+      cache_n: 0,
+      prompt_n: 10,
+      prompt_ms: 50,
+      prompt_per_token_ms: 5,
+      prompt_per_second: 200,
+      predicted_n: 20,
+      predicted_ms: 400,
+      predicted_per_token_ms: 20,
+      predicted_per_second: 50,
+    }
+    const compute = { sampleCount: 3, gpuMemPeakMiB: 4096 }
+    translator.finish({ timings, compute })
+
+    const finish = chunks.find((chunk) => chunk.type === 'finish') as {
+      messageMetadata: Record<string, unknown>
+    }
+    expect(finish.messageMetadata).toMatchObject({ timings, compute: { gpuMemPeakMiB: 4096 } })
+  })
+})
+
 describe('aipgToolNameOf', () => {
   it('maps only the aipg server prefix, case-insensitively', () => {
     const known = ['generateImage', 'editImage']

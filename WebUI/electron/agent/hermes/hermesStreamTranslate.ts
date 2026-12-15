@@ -37,7 +37,7 @@ export type HermesStreamTranslator = {
   /** Settles the stream from a terminal event; returns whether the event was terminal. */
   isTerminal: (event: HermesRunEvent) => boolean
   fail: (message: string) => void
-  finish: () => void
+  finish: (metrics?: Pick<TurnSummary, 'timings' | 'compute'>) => void
 }
 
 const TERMINAL = new Set(['run.completed', 'run.failed', 'run.cancelled', 'run.interrupted'])
@@ -211,9 +211,10 @@ export function createHermesStreamTranslator(
     pi.update(occupancy)
   }
 
-  function finish(): void {
+  function finish(metrics: Pick<TurnSummary, 'timings' | 'compute'> = {}): void {
     closeMessage()
     pi.finish({
+      ...metrics,
       ...(usage
         ? { usage: { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } }
         : {}),

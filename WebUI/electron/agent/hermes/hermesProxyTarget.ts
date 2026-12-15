@@ -16,7 +16,7 @@ export function hermesContextWindow(modelConfig: AgentModeModelConfig): number {
 export function hermesProxyTarget(
   modelConfig: AgentModeModelConfig,
   llmModelName: string | undefined,
-  extras: Pick<HermesProxyTarget, 'onUsage'> = {},
+  extras: Pick<HermesProxyTarget, 'onUsage' | 'onCallTimings'> = {},
   /** How the model list names this cloud provider (`cloudProviderLabels`). */
   cloudProviderLabel?: string,
 ): HermesProxyTarget {
@@ -44,7 +44,7 @@ export function hermesProxyTarget(
     id,
     baseUrl: () => llmServerBaseUrl(modelConfig.backend!) ?? modelConfig.baseUrl,
     model: modelConfig.model,
-    samplingParams: copySamplingParams(modelConfig.samplingParams, undefined),
+    samplingParams: copySamplingParams(modelConfig.samplingParams, modelConfig.backend),
     contextWindow,
     maxOutputTokens: outputTokenBudget(contextWindow, 'local'),
     ...extras,

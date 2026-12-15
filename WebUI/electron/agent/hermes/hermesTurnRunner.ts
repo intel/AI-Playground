@@ -64,6 +64,8 @@ import { hermesContextWindow, hermesProxyTarget } from './hermesProxyTarget.ts'
 import { markHermesSessionMirrored } from './hermesSessionMirror.ts'
 import { rewindHermesTurn } from './hermesTurnRewind.ts'
 import { agentTurnSummary, writeTurnSummary } from '../turnSummary.ts'
+import { answerMetrics } from '../piCallTiming.ts'
+import type { LlamaCppTimings } from '../../chat/turnEngine.ts'
 import {
   createHermesStreamTranslator,
   readSseEvents,
@@ -246,10 +248,12 @@ export async function startHermesTurn(
         },
         contextWindow,
       )
+    const calls: LlamaCppTimings[] = []
+    const callsFrom = Date.now()
     const target = hermesProxyTarget(
       modelConfig,
       config.readiness?.llmModelName,
-      { onUsage },
+      { onUsage, onCallTimings: (timings) => calls.push(timings) },
       await hermesCloudProviderLabel(modelConfig),
     )
     const hermesId = target.id
@@ -373,7 +377,7 @@ export async function startHermesTurn(
       )
     }
     reply = typeof terminal.output === 'string' ? terminal.output : undefined
-    translator.finish()
+    translator.finish(answerMetrics(modelConfig, calls, callsFrom))
     return { success: true }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)

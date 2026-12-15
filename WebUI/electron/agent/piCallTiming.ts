@@ -1,6 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { appLoggerInstance } from '../observability/logger.ts'
 import type { LlamaCppTimings } from '../chat/turnEngine.ts'
+import { computeWindowSince } from '../adapters/hardware/computeMetrics.ts'
+import type { AgentModeModelConfig } from '@/types/agentIpc'
+import type { TurnSummary } from './piStreamTranslate.ts'
 import {
   recordAgentCallStats,
   type InferenceCallStats,
@@ -20,7 +23,7 @@ const logger = appLoggerInstance
 const LOG_SOURCE = 'laminar'
 
 /** Enough to hold the final SSE event, which carries usage and timings. */
-const TAIL_LIMIT = 16_384
+export const TAIL_LIMIT = 16_384
 
 let installed = false
 let innerFetch: typeof fetch | null = null
@@ -72,6 +75,18 @@ function rates(
     predicted_per_token_ms: predictedN > 0 ? predictedMs / predictedN : 0,
     predicted_per_second: predictedMs > 0 ? (predictedN / predictedMs) * 1000 : 0,
   }
+}
+
+/** What the answer's metrics footer shows; a cloud turn ran on someone else's card. */
+export function answerMetrics(
+  modelConfig: AgentModeModelConfig,
+  calls: LlamaCppTimings[],
+  startedAt: number,
+): Pick<TurnSummary, 'timings' | 'compute'> {
+  const timings = turnTimings(calls)
+  if (modelConfig.source === 'cloud') return timings ? { timings } : {}
+  const compute = computeWindowSince(startedAt, modelConfig.deviceName)
+  return { ...(timings ? { timings } : {}), compute }
 }
 
 export function piAgentCallsActive(): number {
@@ -243,7 +258,7 @@ function callStats(timings: LlamaCppTimings): InferenceCallStats {
  * measured from the outside — prompt tokens over the wait for the first byte,
  * completion tokens over the rest.
  */
-function summarize(
+export function summarize(
   tail: string,
   startedAt: number,
   firstChunkAt: number,
