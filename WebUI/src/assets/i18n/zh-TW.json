@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "Hermes 自己保存的該工作階段 Hermes 對話記錄：完整對話，包括擷取的網頁內容",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "工作階段在 Hermes 上執行時，Hermes 自身在該工作階段各輪次中的記錄行",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "已安裝 Hermes 時，移除金鑰、權杖和密碼的 Hermes 設定檔（config.yaml），以及已設定的網路搜尋和代理變數的名稱",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "本次應用程式執行在該工作階段各輪次中、依所設定記錄層級記錄的記錄行",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "本次應用程式執行在該工作階段各輪次執行期間、依所設定記錄層級記錄的記錄行，包括同一時段內其他工作階段與應用程式活動產生的記錄行",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "環境摘要（應用程式與機器詳細資料）",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "與工作階段重疊的應用程式記錄",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "說明封存的 README",

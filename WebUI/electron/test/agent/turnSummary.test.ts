@@ -92,6 +92,21 @@ describe('a Pi turn summary', () => {
     expect(summary.toolNames).toEqual(['media', 'web_fetch'])
     expect(summary.harnessToolNames).toEqual(['bash', 'read'])
   })
+
+  it('records the thinking the live session sent once the planning phase switched it off', () => {
+    const summary = agentTurnSummary({
+      config: config(),
+      turnId: 't1',
+      harness: 'pi',
+      contextWindow: 32768,
+      toolNames: [],
+      samplingParams: { chat_template_kwargs: { enable_thinking: false, reasoning_effort: 'low' } },
+      startedAt: STARTED,
+      endedAt: ENDED,
+      end: { sessionId: 'aipg-agent-1', turnId: 't1', outcome: 'completed' },
+    })
+    expect(summary.thinking).toBe(false)
+  })
 })
 
 describe('a Hermes turn summary', () => {
@@ -229,9 +244,9 @@ describe('the Turn Summary line', () => {
     endedAt: ENDED,
   })
 
-  it('goes to the log file under its own source', () => {
+  it('goes to the log file under its own source, whatever the log level', () => {
     writeTurnSummary(summary)
-    expect(info).toHaveBeenCalledWith(JSON.stringify(summary), 'turn-summary', true)
+    expect(info).toHaveBeenCalledWith(JSON.stringify(summary), 'turn-summary', true, true)
   })
 
   it('reads back from a line of the app log file', () => {

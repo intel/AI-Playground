@@ -19,11 +19,22 @@ export function sessionDocuments(folder: AttachmentsFolder): string[] {
     .sort((a, b) => a.localeCompare(b))
 }
 
-/** Goes on the user message, never the system prompt, so the cached prompt prefix holds. */
-export function documentsLine(folder: AttachmentsFolder): string {
+/** What a turn can do with the Session's documents. */
+export type DocumentAccess = { documentSearch: boolean; fileTools: boolean }
+
+/**
+ * Goes on the user message, never the system prompt, so the cached prompt prefix holds; empty
+ * when the turn has no way to open the documents.
+ */
+export function documentsLine(folder: AttachmentsFolder, access: DocumentAccess): string {
+  const ways = [
+    access.documentSearch && 'search them with the rag tool',
+    access.fileTools && 'read them with your file tools',
+  ].filter(Boolean)
+  if (ways.length === 0) return ''
   const documents = sessionDocuments(folder)
   if (documents.length === 0) return ''
-  return `Documents attached to this Session (search them with the rag tool): ${documents.join(', ')}`
+  return `Documents attached to this Session (${ways.join(' or ')}): ${documents.join(', ')}`
 }
 
 function attachedDocument(folder: AttachmentsFolder, reference: string) {

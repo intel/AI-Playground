@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "Własny zapis Hermes z rozmów Hermes w sesji: pełna rozmowa, łącznie z treścią pobranych stron",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "Własne wiersze dziennika Hermes z tur sesji, jeśli sesja działała na Hermes",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "Plik ustawień Hermes (config.yaml) bez kluczy, tokenów i haseł oraz nazwy ustawionych zmiennych wyszukiwania w sieci i proxy, jeśli Hermes jest zainstalowany",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Wiersze dziennika tego uruchomienia aplikacji z tur sesji, na ustawionym poziomie dziennika",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Wiersze dziennika tego uruchomienia aplikacji z okresów, w których działały tury sesji, na ustawionym poziomie dziennika, w tym wiersze innych sesji i aktywności aplikacji w tych okresach",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "Podsumowanie środowiska (szczegóły aplikacji i maszyny)",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "Dzienniki aplikacji pokrywające się z sesją",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "README opisujący archiwum",

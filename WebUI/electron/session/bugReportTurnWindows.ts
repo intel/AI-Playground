@@ -45,6 +45,43 @@ function zoneOffsetMs(format: Intl.DateTimeFormat, epochMs: number): number {
   return wall - wholeSecond
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Every instant a local time can name, earliest first: two inside the hour that repeats when
+ * clocks go back, otherwise the one `localTimeToEpochMs` gives.
+ */
+export function localTimeCandidatesMs(localTime: string, clock: LocalClock): number[] {
+  const single = localTimeToEpochMs(localTime, clock)
+  if (Number.isNaN(single)) return []
+  const format = clock.timeZone ? zoneFormat(clock.timeZone) : null
+  const match = LOCAL_TIME.exec(localTime)
+  if (!format || !match) return [single]
+  const [year, month, day, hour, minute, second, ms] = match.slice(1).map(Number)
+  const wall = Date.UTC(year, month - 1, day, hour, minute, second, ms)
+  const [before, after] = [-DAY_MS, DAY_MS].map(
+    (shift) => wall - zoneOffsetMs(format, wall + shift),
+  )
+  const names = (epochMs: number) => wall - zoneOffsetMs(format, epochMs) === epochMs
+  return before !== after && names(before) && names(after)
+    ? [Math.min(before, after), Math.max(before, after)]
+    : [single]
+}
+
+/**
+ * Reads log records' local times in record order: an ambiguous time takes its earliest instant
+ * not before the previous record's, so a turn across the repeated hour keeps start before end.
+ */
+export function inRecordOrder(clock: LocalClock): (localTime: string) => number {
+  let previous = Number.NEGATIVE_INFINITY
+  return (localTime) => {
+    const candidates = localTimeCandidatesMs(localTime, clock)
+    const timeMs = candidates.find((ms) => ms >= previous) ?? candidates.at(-1) ?? Number.NaN
+    if (!Number.isNaN(timeMs)) previous = timeMs
+    return timeMs
+  }
+}
+
 export function localTimeToEpochMs(localTime: string, clock: LocalClock): number {
   const match = LOCAL_TIME.exec(localTime)
   if (!match) return Number.NaN

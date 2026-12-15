@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "Hermes 自己保存的该会话 Hermes 对话记录：完整对话，包括获取的网页内容",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "会话在 Hermes 上运行时，Hermes 自身在该会话各轮次中的日志行",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "已安装 Hermes 时，去除了密钥、令牌和密码的 Hermes 设置文件（config.yaml），以及已设置的网络搜索和代理变量的名称",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "本次应用运行在该会话各轮次中、按所配置日志级别记录的日志行",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "本次应用运行在该会话各轮次运行期间、按所配置日志级别记录的日志行，包括同一时段内其他会话和应用活动产生的日志行",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "环境摘要（应用和机器详细信息）",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "与会话重叠的应用日志",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "说明归档的 README",

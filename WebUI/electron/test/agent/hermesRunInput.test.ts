@@ -19,22 +19,36 @@ describe('the input of a Hermes run', () => {
 
   const sessionAttachments = () => ({ dir, reference: '/attachments' })
 
+  const noAccess = { documentSearch: false, fileTools: false }
+
   it("names a Session's attachments by their real, native path, which Hermes can open", () => {
-    const input = hermesRunInput('Look at @/attachments/photo.png', sessionAttachments(), false)
+    const input = hermesRunInput('Look at @/attachments/photo.png', sessionAttachments(), noAccess)
     expect(input).toBe(`Look at @${realDir}photo.png`)
   })
 
-  it('lists the Session documents, by real path, when document search is on', () => {
-    const input = hermesRunInput('What is in my notes?', sessionAttachments(), true)
-    expect(input).toBe(
-      'What is in my notes?\n\n' +
-        `Documents attached to this Session (search them with the rag tool): ${realDir}notes.txt`,
-    )
-  })
+  it.each([
+    [true, false, ' (search them with the rag tool)'],
+    [false, true, ' (read them with your file tools)'],
+    [true, true, ' (search them with the rag tool or read them with your file tools)'],
+    [false, false, null],
+  ])(
+    'lists the Session documents by real path (rag %s, file tools %s) when it can open them',
+    (documentSearch, fileTools, ways) => {
+      const input = hermesRunInput('What is in my notes?', sessionAttachments(), {
+        documentSearch,
+        fileTools,
+      })
+      expect(input).toBe(
+        ways === null
+          ? 'What is in my notes?'
+          : `What is in my notes?\n\nDocuments attached to this Session${ways}: ${realDir}notes.txt`,
+      )
+    },
+  )
 
   it('leaves a game folder, whose attachments live in the Workspace, as it is', () => {
     const folder = { dir, reference: 'attachments' }
-    expect(hermesRunInput('Use @attachments/photo.png', folder, false)).toBe(
+    expect(hermesRunInput('Use @attachments/photo.png', folder, noAccess)).toBe(
       'Use @attachments/photo.png',
     )
   })

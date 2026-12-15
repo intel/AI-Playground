@@ -111,8 +111,14 @@ class Logger {
     }
   }
 
-  info(message: string, source: string, alsoLogToFile: boolean = false) {
-    if (!this.isEnabled('info')) return
+  /** `whateverTheLevel`: a line read back later (a Turn Summary), not chatter the level may drop. */
+  info(
+    message: string,
+    source: string,
+    alsoLogToFile: boolean = false,
+    whateverTheLevel: boolean = false,
+  ) {
+    if (!whateverTheLevel && !this.isEnabled('info')) return
     const safeMessage = redact(message)
     this.remember('info', source, safeMessage)
     if (this.shouldLogToFile(alsoLogToFile)) {

@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "セッションの Hermes 会話について Hermes 自身が保存したトランスクリプト（取得したページの内容を含む会話全体）",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "セッションが Hermes で実行された場合、セッションのターンにおける Hermes 自身のログ行",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "Hermes がインストールされている場合、キー・トークン・パスワードを除いた Hermes の設定ファイル（config.yaml）と、設定されている Web 検索およびプロキシ変数の名前",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "セッションのターンにおける、今回のアプリ実行のログ行（設定されたログレベルのもの）",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "セッションのターンが実行されていた間の、今回のアプリ実行のログ行（設定されたログレベルのもの）。同じ時間帯の他のセッションやアプリの動作によるログ行も含まれます",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "環境の概要（アプリとマシンの詳細）",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "セッションと重複するアプリログ",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "アーカイブを説明する README",

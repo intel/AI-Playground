@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { documentsLine } from '../sessionDocuments.ts'
+import { documentsLine, type DocumentAccess } from '../sessionDocuments.ts'
 import {
   attachmentsSeenBy,
   withAttachmentReferences,
@@ -9,14 +9,15 @@ import {
 /**
  * The `input` of a Hermes run. Hermes has no sandbox, so a Session's `@/attachments/…` has to
  * name their real folder, and — as on a Pi turn — the Session's documents ride on the message.
+ * Its own file tools reach that folder, so the documents are listed even without `rag`.
  */
 export function hermesRunInput(
   prompt: string,
   attachments: AttachmentsFolder,
-  documentSearch: boolean,
+  access: DocumentAccess,
 ): string {
   const seen = attachmentsSeenBy(attachments, true)
-  const input = [withAttachmentReferences(prompt, seen), documentSearch ? documentsLine(seen) : '']
+  const input = [withAttachmentReferences(prompt, seen), documentsLine(seen, access)]
     .filter(Boolean)
     .join('\n\n')
   return nativeSeparators(input, seen, attachments)

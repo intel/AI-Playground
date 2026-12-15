@@ -3,6 +3,7 @@ import { hermesTurnWindows, parseHermesLog } from '../../session/bugReportHermes
 import {
   TURN_WINDOW_PADDING_MS,
   insideTurnWindows,
+  localTimeCandidatesMs,
   localTimeToEpochMs,
   mergeTurnWindows,
 } from '../../session/bugReportTurnWindows'
@@ -86,6 +87,32 @@ describe('hermesTurnWindows', () => {
     expect(hermesTurnWindows(parseHermesLog(log), new Set([SESSION]), BERLIN_WINTER)).toEqual([
       { startMs: at('2026-12-10T10:09:21.337Z'), endMs: at('2026-12-10T10:10:00.000Z') },
       { startMs: at('2026-12-10T10:21:00.000Z'), endMs: at('2026-12-10T10:22:00.000Z') },
+    ])
+  })
+
+  it('keeps a turn across the hour that repeats when clocks go back in order', () => {
+    // Berlin repeats 02:00–03:00 on 2026-10-25: first as CEST (UTC+2), then as CET (UTC+1).
+    const log = [
+      `2026-10-25 02:50:00,000 INFO [${SESSION}] agent.turn_context: conversation turn: session=${SESSION} model=Qwen3.5-9B history=0 msg='say hi'`,
+      `2026-10-25 02:10:00,000 INFO [${SESSION}] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=Qwen3.5-9B api_calls=1`,
+    ].join('\n')
+    expect(hermesTurnWindows(parseHermesLog(log), new Set([SESSION]), BERLIN)).toEqual([
+      { startMs: at('2026-10-25T00:50:00.000Z'), endMs: at('2026-10-25T01:10:00.000Z') },
+    ])
+  })
+})
+
+describe('localTimeCandidatesMs', () => {
+  it('names both instants of a time in the repeated hour, and one elsewhere', () => {
+    expect(localTimeCandidatesMs('2026-10-25 02:30:00,000', BERLIN)).toEqual([
+      at('2026-10-25T00:30:00.000Z'),
+      at('2026-10-25T01:30:00.000Z'),
+    ])
+    expect(localTimeCandidatesMs('2026-10-25 04:30:00,000', BERLIN)).toEqual([
+      at('2026-10-25T03:30:00.000Z'),
+    ])
+    expect(localTimeCandidatesMs('2026-10-25 02:30:00,000', BERLIN_WINTER)).toEqual([
+      at('2026-10-25T01:30:00.000Z'),
     ])
   })
 })

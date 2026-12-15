@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "Transkrip milik Hermes untuk percakapan Hermes dalam Sesi: percakapan lengkap, termasuk konten halaman yang diambil",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "Baris log milik Hermes dari giliran Sesi, jika Sesi berjalan di Hermes",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "File pengaturan Hermes (config.yaml) tanpa kunci, token, dan kata sandi, serta nama variabel pencarian web dan proxy yang disetel, jika Hermes terinstal",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Baris log aplikasi dari sesi aplikasi ini dari giliran Sesi, sesuai level log yang diatur",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "Baris log aplikasi dari sesi aplikasi ini selama giliran Sesi berjalan, sesuai level log yang diatur, termasuk baris dari Sesi lain dan aktivitas aplikasi pada waktu yang sama",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "Ringkasan lingkungan (detail aplikasi dan mesin)",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "Log aplikasi yang tumpang tindih dengan Sesi",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "README yang menjelaskan arsip",

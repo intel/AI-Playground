@@ -1639,7 +1639,7 @@
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES": "Hermes' own transcript of the Session's Hermes conversations: the full conversation, including fetched page content",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_LOGS": "Hermes' own log lines from the Session's turns, when the Session ran on Hermes",
   "SESSIONS_BUG_REPORT_CONTENTS_HERMES_CONFIG": "Hermes' settings file (config.yaml) with keys, tokens and passwords removed, and the names of the web search and proxy variables that are set, when Hermes is installed",
-  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "This app run's log lines from the Session's turns, at the configured log level",
+  "SESSIONS_BUG_REPORT_CONTENTS_RECENT_LOG": "This app run's log lines from the times the Session's turns ran, at the configured log level, including lines from other Sessions and app activity at those times",
   "SESSIONS_BUG_REPORT_CONTENTS_ENVIRONMENT": "An environment summary (app and machine details)",
   "SESSIONS_BUG_REPORT_CONTENTS_LOGS": "App logs that overlap the Session",
   "SESSIONS_BUG_REPORT_CONTENTS_README": "A README describing the archive",

@@ -164,21 +164,43 @@ export class HermesDriver {
   }
 
   /**
-   * The last turn called each tool group at least once, and every such call completed. `scope`
-   * is where the turn is shown: the open Session by default, or e.g. a Trial Run's log.
+   * The last turn called each tool group at least once, and such a call completed — with
+   * `every`, none failed, so a model that had to retry fails too; with `only`, it called no tool
+   * outside the groups. `scope` is where the turn is shown: the open Session by default, or e.g.
+   * a Trial Run's log.
    */
   async expectToolsCompleted(
     groups: Record<string, readonly string[]>,
     scope: Page | Locator = this.page,
+    { every = false, only = false }: { every?: boolean; only?: boolean } = {},
   ): Promise<void> {
     await this.app.main.openLastTurnDetails(scope)
+    if (only) {
+      const allowed = new Set(Object.values(groups).flat())
+      const cards = await scope.getByRole('group', { name: /^Tool call: / }).all()
+      const called = await Promise.all(cards.map((card) => card.getAttribute('aria-label')))
+      const others = called
+        .map((label) => (label ?? '').replace(/^Tool call: (?:\S+ - )?/, ''))
+        .filter((name) => !allowed.has(name))
+      expect(others, 'the turn should call no other tool').toEqual([])
+    }
     for (const [what, names] of Object.entries(groups)) {
       const cards = this.app.main.toolCallCards(names, scope)
       await expect(
         cards.first(),
         `Hermes should have called ${what} (${names.join(' / ')})`,
       ).toBeVisible()
-      const completed = cards.filter({ has: this.page.getByText('Completed', { exact: true }) })
+      const completedText = this.page.getByText('Completed', { exact: true })
+      if (every) {
+        const failed = cards.filter({ hasNot: completedText })
+        if ((await failed.count()) > 0) {
+          throw new Error(
+            `Every ${what} call should complete; one reported: ${await this.cardText(failed.first())}`,
+          )
+        }
+        continue
+      }
+      const completed = cards.filter({ has: completedText })
       if (
         !(await completed
           .first()

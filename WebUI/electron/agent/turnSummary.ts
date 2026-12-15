@@ -46,6 +46,8 @@ export type AgentTurnSummaryInput = {
   /** What the harness actually carried; for Hermes `aipgToolsFor`'s result, unknown before it ran. */
   capabilities?: string[]
   toolNames: string[]
+  /** The live sampling a reused Pi session sends, which the planning phase may have switched off. */
+  samplingParams?: Record<string, unknown>
   /** The harness's own tools, active or not; those in `toolNames` are recorded apart. */
   builtinToolNames?: string[]
   startedAt: Date
@@ -63,12 +65,14 @@ function originOf(config: AgentModeTurnConfig): TurnSummary['origin'] {
 
 function thinkingAsSent(
   config: AgentModeTurnConfig,
+  liveSampling: Record<string, unknown> | undefined,
 ): Pick<TurnSummary, 'thinking' | 'reasoningEffort'> {
   const model = config.modelConfig
   if (model.source === 'cloud') {
     return typeof model.reasoningEnabled === 'boolean' ? { thinking: model.reasoningEnabled } : {}
   }
-  const kwargs = (model.samplingParams?.chat_template_kwargs ?? {}) as Record<string, unknown>
+  const sampling = liveSampling ?? model.samplingParams
+  const kwargs = (sampling?.chat_template_kwargs ?? {}) as Record<string, unknown>
   return {
     ...(typeof kwargs.enable_thinking === 'boolean' ? { thinking: kwargs.enable_thinking } : {}),
     ...(typeof kwargs.reasoning_effort === 'string'
@@ -124,7 +128,7 @@ export function agentTurnSummary(input: AgentTurnSummaryInput): TurnSummary {
     ...(config.presetName ? { preset: config.presetName } : {}),
     ...modelFacts(config),
     contextWindow: input.contextWindow,
-    ...thinkingAsSent(config),
+    ...thinkingAsSent(config, input.samplingParams),
     ...(capabilities ? { capabilities: uniqueSorted(capabilities) } : {}),
     ...toolSplit(input.toolNames, input.builtinToolNames),
     ...(harness === 'hermes'
@@ -158,8 +162,9 @@ export function dashboardTurnSummary(input: DashboardTurnSummaryInput): TurnSumm
   }
 }
 
+/** Bug reports cut their logs to the windows these name, so a filtering log level must keep them. */
 export function writeTurnSummary(summary: TurnSummary): void {
-  appLoggerInstance.info(JSON.stringify(summary), TURN_SUMMARY_SOURCE, true)
+  appLoggerInstance.info(JSON.stringify(summary), TURN_SUMMARY_SOURCE, true, true)
 }
 
 export function parseTurnSummary(message: string): TurnSummary | null {

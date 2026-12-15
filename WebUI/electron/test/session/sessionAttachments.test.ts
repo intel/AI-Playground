@@ -83,7 +83,9 @@ describe("a Session's Attached Documents", () => {
     expect(saved.path).toBe('/attachments/report.md')
     expect(await listTree(workspace)).toEqual([])
     expect(sessionDocuments(folder)).toEqual(['/attachments/report.md'])
-    expect(documentsLine(folder)).toContain('/attachments/report.md')
+    expect(documentsLine(folder, { documentSearch: true, fileTools: false })).toContain(
+      '/attachments/report.md',
+    )
   })
 
   it('stay listed when the Workspace folder is emptied or gone', async () => {
