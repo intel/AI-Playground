@@ -6,6 +6,7 @@ import {
   readSseEvents,
   type HermesRunEvent,
 } from '../../agent/hermes/hermesStreamTranslate'
+import { LLAMA_TIMINGS } from './llamaTimingsFixture'
 
 // A Hermes run reaches the renderer through the Pi translator, so these assert the chunks Agent
 // Mode renders: text, reasoning, tool cards under the AIPG tool name, and a settled finish.
@@ -155,6 +156,23 @@ describe('context occupancy', () => {
       lastStep: { inputTokens: 1200, outputTokens: 34, cacheReadTokens: 800 },
       usage: { inputTokens: 2100 },
     })
+  })
+})
+
+describe('answer metrics', () => {
+  it("carries the turn's timings and compute window on the finish", () => {
+    const chunks: StreamChunk[] = []
+    const translator = createHermesStreamTranslator({ emit: (chunk) => chunks.push(chunk) })
+    translator.handle({ event: 'message.delta', delta: 'hi' })
+    translator.handle({ event: 'run.completed', output: 'hi' })
+    const timings = LLAMA_TIMINGS
+    const compute = { sampleCount: 3, gpuMemPeakMiB: 4096 }
+    translator.finish({ timings, compute })
+
+    const finish = chunks.find((chunk) => chunk.type === 'finish') as {
+      messageMetadata: Record<string, unknown>
+    }
+    expect(finish.messageMetadata).toMatchObject({ timings, compute: { gpuMemPeakMiB: 4096 } })
   })
 })
 

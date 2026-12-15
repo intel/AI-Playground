@@ -10,12 +10,12 @@ vi.mock('../../observability/laminarAttributes.ts', () => ({
 
 const {
   collectAgentCallTimings,
-  turnTimings,
   observeAgentModelCalls,
   piAgentCallsActive,
   resetAgentModelCallTrackingForTest,
   trackAgentModelCalls,
 } = await import('../../agent/piCallTiming')
+const { turnTimings } = await import('../../agent/callTiming')
 
 const LOCAL = 'http://127.0.0.1:39100'
 const CLOUD = 'http://127.0.0.1:41000/v1'

@@ -91,7 +91,8 @@ import {
   setTurnChatBackendLoad,
 } from '../chat/chatReadiness.ts'
 import { turnAttachments, withAttachmentReferences } from './workspaceAttachments.ts'
-import { collectAgentCallTimings, turnTimings } from './piCallTiming.ts'
+import { collectAgentCallTimings } from './piCallTiming.ts'
+import { answerMetrics } from './callTiming.ts'
 import { markHarnessTurn, rewindHarnessTurn } from './harnessTurns.ts'
 import { removeHistoryEntries } from '../session/sessionHistory.ts'
 import { removeTimelineMessagesOfTurn } from '../session/sessionTimeline.ts'
@@ -104,7 +105,6 @@ import {
   restoreTurnJournal,
   turnJournalHostShell,
 } from './workspaceJournal.ts'
-import { computeWindowSince } from '../adapters/hardware/computeMetrics.ts'
 import type { LlamaCppTimings } from '../chat/turnEngine.ts'
 import { documentsLine } from './sessionDocuments.ts'
 
@@ -222,18 +222,6 @@ function logEvent(event: AgentSessionEvent): void {
     default:
       break
   }
-}
-
-/** What the answer's metrics footer shows; a cloud turn ran on someone else's card. */
-function answerMetrics(
-  config: AgentModeTurnConfig,
-  calls: LlamaCppTimings[],
-  startedAt: number,
-): Pick<TurnSummary, 'timings' | 'compute'> {
-  const timings = turnTimings(calls)
-  if (config.modelConfig.source === 'cloud') return timings ? { timings } : {}
-  const compute = computeWindowSince(startedAt, config.modelConfig.deviceName)
-  return { ...(timings ? { timings } : {}), compute }
 }
 
 /** The whole prompt, cache hits included — Pi's own `input` leaves them out. */
@@ -781,7 +769,7 @@ export async function startAgentTurn(
     }
     translator.finish({
       ...turnSummary(current.session),
-      ...answerMetrics(config, calls, startedAt),
+      ...answerMetrics(config.modelConfig, calls, startedAt),
     })
     reply = finalReplyText(current.session)
     savePointer({

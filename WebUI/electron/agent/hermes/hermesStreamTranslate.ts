@@ -6,6 +6,7 @@ import {
   type TurnSummary,
 } from '../piStreamTranslate.ts'
 import { HERMES_AIPG_MCP_SERVER } from '../../adapters/backends/hermesConfig.ts'
+import type { AnswerMetrics } from '../callTiming.ts'
 
 // Hermes Runs API events are restated as the Pi session events the Agent Mode translator already
 // understands, so a Hermes turn reaches the renderer as the same UI message chunks a Pi turn does.
@@ -37,7 +38,7 @@ export type HermesStreamTranslator = {
   /** Settles the stream from a terminal event; returns whether the event was terminal. */
   isTerminal: (event: HermesRunEvent) => boolean
   fail: (message: string) => void
-  finish: () => void
+  finish: (metrics?: AnswerMetrics) => void
 }
 
 const TERMINAL = new Set(['run.completed', 'run.failed', 'run.cancelled', 'run.interrupted'])
@@ -211,9 +212,10 @@ export function createHermesStreamTranslator(
     pi.update(occupancy)
   }
 
-  function finish(): void {
+  function finish(metrics: AnswerMetrics = {}): void {
     closeMessage()
     pi.finish({
+      ...metrics,
       ...(usage
         ? { usage: { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } }
         : {}),

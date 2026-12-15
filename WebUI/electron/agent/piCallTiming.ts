@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { appLoggerInstance } from '../observability/logger.ts'
 import type { LlamaCppTimings } from '../chat/turnEngine.ts'
+import { callTimer } from './callTiming.ts'
 import {
   recordAgentCallStats,
   type InferenceCallStats,
@@ -19,9 +20,6 @@ import {
 const logger = appLoggerInstance
 const LOG_SOURCE = 'laminar'
 
-/** Enough to hold the final SSE event, which carries usage and timings. */
-const TAIL_LIMIT = 16_384
-
 let installed = false
 let innerFetch: typeof fetch | null = null
 let occupancyEndpoint: (() => string) | null = null
@@ -36,42 +34,6 @@ export function collectAgentCallTimings<T>(
   work: () => Promise<T>,
 ): Promise<T> {
   return turnCalls.run(calls, work)
-}
-
-/**
- * A turn's calls in the shape of a chat answer's timings: generation summed over
- * every call, and the first call's prefill as the time to the first token.
- */
-export function turnTimings(calls: LlamaCppTimings[]): LlamaCppTimings | undefined {
-  const first = calls[0]
-  if (!first) return undefined
-  const sum = (key: keyof LlamaCppTimings) => calls.reduce((total, call) => total + call[key], 0)
-  const promptN = sum('prompt_n')
-  const promptMs = sum('prompt_ms')
-  return {
-    ...rates(promptN, promptMs, sum('predicted_n'), sum('predicted_ms')),
-    cache_n: sum('cache_n'),
-    prompt_ms: first.prompt_ms,
-  }
-}
-
-function rates(
-  promptN: number,
-  promptMs: number,
-  predictedN: number,
-  predictedMs: number,
-): LlamaCppTimings {
-  return {
-    cache_n: 0,
-    prompt_n: promptN,
-    prompt_ms: promptMs,
-    prompt_per_token_ms: promptN > 0 ? promptMs / promptN : 0,
-    prompt_per_second: promptMs > 0 ? (promptN / promptMs) * 1000 : 0,
-    predicted_n: predictedN,
-    predicted_ms: predictedMs,
-    predicted_per_token_ms: predictedN > 0 ? predictedMs / predictedN : 0,
-    predicted_per_second: predictedMs > 0 ? (predictedN / predictedMs) * 1000 : 0,
-  }
 }
 
 export function piAgentCallsActive(): number {
@@ -180,31 +142,26 @@ function wrapAgentResponse(
     settled = true
     if (opts.occupancy) endOccupancy()
   }
-  let firstChunkAt = 0
-  let tail = ''
-  const decoder = new TextDecoder()
+  const timer = opts.timings ? callTimer(opts.startedAt) : undefined
   const reader = response.body.getReader()
   const tracked = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         const { done, value } = await reader.read()
         if (done) {
-          if (opts.timings) {
-            const timings = summarize(tail, opts.startedAt, firstChunkAt, Date.now())
-            if (timings) {
-              opts.calls?.push(timings)
-              recordAgentCallStats(callStats(timings))
-            }
+          const timings = timer?.end()
+          if (timings) {
+            opts.calls?.push(timings)
+            recordAgentCallStats(callStats(timings))
           }
           settle()
           controller.close()
           return
         }
-        if (!firstChunkAt) firstChunkAt = Date.now()
-        if (opts.timings && value) {
-          tail = (tail + decoder.decode(value, { stream: true })).slice(-TAIL_LIMIT)
+        if (value) {
+          timer?.write(value)
+          controller.enqueue(value)
         }
-        if (value) controller.enqueue(value)
       } catch (error) {
         settle()
         controller.error(error)
@@ -222,11 +179,6 @@ function wrapAgentResponse(
   })
 }
 
-type FinalChunk = {
-  usage?: { prompt_tokens?: number; completion_tokens?: number }
-  timings?: Partial<LlamaCppTimings>
-}
-
 function callStats(timings: LlamaCppTimings): InferenceCallStats {
   return {
     prefillTokensPerSecond: timings.prompt_per_second,
@@ -235,58 +187,4 @@ function callStats(timings: LlamaCppTimings): InferenceCallStats {
     predictedMs: timings.predicted_ms,
     cacheTokens: timings.cache_n,
   }
-}
-
-/**
- * llama.cpp's own numbers when it sent them (it separates prefill from
- * generation and reports the prompt cache hit); otherwise the same split
- * measured from the outside — prompt tokens over the wait for the first byte,
- * completion tokens over the rest.
- */
-function summarize(
-  tail: string,
-  startedAt: number,
-  firstChunkAt: number,
-  endedAt: number,
-): LlamaCppTimings | null {
-  const final = lastEvent(tail)
-  if (!final) return null
-  const own = final.timings
-  if (own?.predicted_per_second !== undefined) {
-    return {
-      cache_n: own.cache_n ?? 0,
-      prompt_n: own.prompt_n ?? final.usage?.prompt_tokens ?? 0,
-      prompt_ms: own.prompt_ms ?? 0,
-      prompt_per_token_ms: own.prompt_per_token_ms ?? 0,
-      prompt_per_second: own.prompt_per_second ?? 0,
-      predicted_n: own.predicted_n ?? final.usage?.completion_tokens ?? 0,
-      predicted_ms: own.predicted_ms ?? 0,
-      predicted_per_token_ms: own.predicted_per_token_ms ?? 0,
-      predicted_per_second: own.predicted_per_second,
-    }
-  }
-  if (!final.usage || !firstChunkAt) return null
-  return rates(
-    final.usage.prompt_tokens ?? 0,
-    firstChunkAt - startedAt,
-    final.usage.completion_tokens ?? 0,
-    endedAt - firstChunkAt,
-  )
-}
-
-/** The last SSE event in the tail that parses as JSON — `[DONE]` does not. */
-function lastEvent(tail: string): FinalChunk | null {
-  const lines = tail.split('\n')
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i].trim()
-    if (!line.startsWith('data:')) continue
-    const payload = line.slice('data:'.length).trim()
-    if (!payload.startsWith('{')) continue
-    try {
-      return JSON.parse(payload) as FinalChunk
-    } catch {
-      // A truncated first line of the tail: keep looking further back.
-    }
-  }
-  return null
 }

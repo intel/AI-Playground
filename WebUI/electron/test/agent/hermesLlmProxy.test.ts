@@ -6,6 +6,7 @@ import {
   startHermesLlmProxy,
   type HermesLlmProxy,
 } from '../../agent/hermes/hermesLlmProxy'
+import { LLAMA_TIMINGS as TIMINGS } from './llamaTimingsFixture'
 
 // Hermes is given one fixed base URL for a whole app run; the proxy must follow AIPG's LLM server
 // when it moves port and rewrite every body to the model that server actually loaded.
@@ -32,11 +33,13 @@ async function fakeServer(reply: string): Promise<Fake> {
       res.write('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n')
       // split mid-line, as a real stream can be
       res.write(`data: {"choices":[],"usa`)
-      res.end(`ge":${JSON.stringify(usage)}}\n\ndata: [DONE]\n\n`)
+      res.end(
+        `ge":${JSON.stringify(usage)},"timings":${JSON.stringify(TIMINGS)}}\n\ndata: [DONE]\n\n`,
+      )
       return
     }
     res.writeHead(200, { 'content-type': 'application/json' })
-    res.end(JSON.stringify({ reply, path: req.url, usage }))
+    res.end(JSON.stringify({ reply, path: req.url, usage, timings: TIMINGS }))
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
@@ -197,6 +200,69 @@ describe('Hermes LLM proxy', () => {
       { prompt_tokens: 1200, completion_tokens: 34 },
       { prompt_tokens: 1200, completion_tokens: 34 },
     ])
+  })
+
+  it("reports llama.cpp's timings of a JSON and a streamed completion", async () => {
+    const upstream = await fakeServer('ok')
+    cleanup.push(upstream.close)
+    const seen: unknown[] = []
+    const p = await proxy()
+    p.setTarget({
+      baseUrl: () => upstream.url,
+      model: 'm.gguf',
+      onCallTimings: (timings) => seen.push(timings),
+    })
+
+    await (await complete(p)).text()
+    const streamed = await fetch(`${p.url}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'aipg-local', stream: true, messages: [] }),
+    })
+    expect(await streamed.text()).toContain('[DONE]')
+
+    expect(seen).toEqual([TIMINGS, TIMINGS])
+  })
+
+  it("serves the dashboard with a finished turn's model without reporting into that turn", async () => {
+    const upstream = await fakeServer('after')
+    cleanup.push(upstream.close)
+    const onUsage = vi.fn()
+    const onCallTimings = vi.fn()
+    const p = await proxy()
+    p.setTarget({ baseUrl: () => upstream.url, model: 'turn.gguf', onUsage, onCallTimings })
+    p.setTarget(null)
+
+    expect((await (await complete(p)).json()) as { reply: string }).toMatchObject({
+      reply: 'after',
+    })
+    expect(upstream.bodies[0].model).toBe('turn.gguf')
+    expect(onUsage).not.toHaveBeenCalled()
+    expect(onCallTimings).not.toHaveBeenCalled()
+  })
+
+  it('reports no timings for a stream the server cut off', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.write('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n', () => res.destroy())
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    cleanup.push(() => new Promise((resolve) => server.close(() => resolve())))
+    const onCallTimings = vi.fn()
+    const p = await proxy()
+    p.setTarget({
+      baseUrl: () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      model: 'm.gguf',
+      onCallTimings,
+    })
+
+    const reply = await fetch(`${p.url}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'aipg-local', stream: true, messages: [] }),
+    })
+    await expect(reply.text()).rejects.toThrow()
+    expect(onCallTimings).not.toHaveBeenCalled()
   })
 })
 

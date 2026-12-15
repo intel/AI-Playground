@@ -64,6 +64,7 @@ import { hermesContextWindow, hermesProxyTarget } from './hermesProxyTarget.ts'
 import { markHermesSessionMirrored } from './hermesSessionMirror.ts'
 import { rewindHermesTurn } from './hermesTurnRewind.ts'
 import { agentTurnSummary, writeTurnSummary } from '../turnSummary.ts'
+import { answerMetricsCollector } from '../callTiming.ts'
 import {
   createHermesStreamTranslator,
   readSseEvents,
@@ -246,10 +247,11 @@ export async function startHermesTurn(
         },
         contextWindow,
       )
+    const answer = answerMetricsCollector(modelConfig)
     const target = hermesProxyTarget(
       modelConfig,
       config.readiness?.llmModelName,
-      { onUsage },
+      { onUsage, onCallTimings: answer.record },
       await hermesCloudProviderLabel(modelConfig),
     )
     const hermesId = target.id
@@ -325,6 +327,7 @@ export async function startHermesTurn(
       documentSearch: turnTools.documentSearch,
       fileTools,
     })
+    answer.start()
     const created = await hermesFetch(gateway.baseUrl, gateway.key, '/v1/runs', {
       method: 'POST',
       headers: { 'Idempotency-Key': turnId },
@@ -373,7 +376,7 @@ export async function startHermesTurn(
       )
     }
     reply = typeof terminal.output === 'string' ? terminal.output : undefined
-    translator.finish()
+    translator.finish(answer.metrics())
     return { success: true }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
