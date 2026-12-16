@@ -93,12 +93,15 @@ describe('filterModelChoices', () => {
     expect(names).toEqual(['sees'])
   })
 
-  it('empties the cloud list under the Agentic filter unless a model is marked', () => {
-    const models = [model('unmarked', 'cloud'), model('marked', 'cloud', { supportsAgentic: true })]
+  it('offers unknown-agentic cloud rows under the Agentic filter, dropping only an explicit no', () => {
+    const models = [
+      model('unmarked', 'cloud'),
+      model('marked', 'cloud', { supportsAgentic: true }),
+      model('rejected', 'cloud', { supportsAgentic: false }),
+    ]
     expect(
       filterModelChoices(models, { search: '', capabilities: ['agentic'] }).map((m) => m.name),
-    ).toEqual(['marked'])
-    expect(filterModelChoices([models[0]], { search: '', capabilities: ['agentic'] })).toEqual([])
+    ).toEqual(['unmarked', 'marked'])
   })
 
   it('keeps every model when no capability is toggled', () => {

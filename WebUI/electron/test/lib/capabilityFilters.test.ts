@@ -12,10 +12,10 @@ describe('agentic capability filter', () => {
     expect(agentic?.lacksTooltip).toBe('This model is not reliable at multi-step tool use.')
   })
 
-  it('keeps a model that has the flag and drops one that does not', () => {
+  it('keeps a verified flag, and for agentic an unknown one too, but drops an explicit no', () => {
     expect(modelPassesCapabilityFilters({ supportsAgentic: true }, ['agentic'])).toBe(true)
     expect(modelPassesCapabilityFilters({ supportsAgentic: false }, ['agentic'])).toBe(false)
-    expect(modelPassesCapabilityFilters({}, ['agentic'])).toBe(false)
+    expect(modelPassesCapabilityFilters({}, ['agentic'])).toBe(true)
     expect(modelPassesCapabilityFilters({ supportsAgentic: true }, [])).toBe(true)
     expect(
       modelPassesCapabilityFilters({ supportsAgentic: true, supportsVision: true }, [
@@ -26,6 +26,14 @@ describe('agentic capability filter', () => {
     expect(modelPassesCapabilityFilters({ supportsAgentic: true }, ['agentic', 'vision'])).toBe(
       false,
     )
+  })
+
+  it('requires a verified yes for every capability but agentic', () => {
+    expect(modelPassesCapabilityFilters({}, ['vision'])).toBe(false)
+    expect(modelPassesCapabilityFilters({ supportsVision: true }, ['vision'])).toBe(true)
+    expect(modelPassesCapabilityFilters({ supportsToolCalling: false }, ['tools'])).toBe(false)
+    expect(modelPassesCapabilityFilters(undefined, ['agentic'])).toBe(true)
+    expect(modelPassesCapabilityFilters(undefined, ['vision'])).toBe(false)
   })
 
   it('keeps supportsAgentic through ModelSchema', () => {
