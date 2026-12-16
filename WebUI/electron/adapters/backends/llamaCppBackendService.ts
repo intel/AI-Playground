@@ -736,6 +736,11 @@ export class LlamaCppBackendService implements ApiService {
     return this.llamaLlmProcess ? this.currentLlmServerArgs : null
   }
 
+  /** The device the running LLM server was launched on; '' when it took the default. */
+  llmServerDevice(): string | null {
+    return this.llamaLlmProcess ? (this.currentLlmDeviceId ?? '') : null
+  }
+
   setStatus(status: BackendStatus) {
     this.currentStatus = status
     this.updateStatus()

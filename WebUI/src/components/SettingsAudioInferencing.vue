@@ -19,11 +19,14 @@
       <DeviceSelector
         :backend="sessionDeviceBackend"
         :stt-list="sessionDeviceStt"
+        :tts-list="sessionDeviceTts"
         name-only
         :model-value="
           sessionDeviceStt
             ? textInference.sessionSttDeviceDisplayId()
-            : textInference.sessionDeviceDisplayId(sessionDeviceKey)
+            : sessionDeviceTts
+              ? textInference.sessionTtsDeviceDisplayId()
+              : textInference.sessionDeviceDisplayId(sessionDeviceKey)
         "
         @update:model-value="pickSessionDevice"
       />
@@ -49,7 +52,7 @@ import { useTextInference } from '@/assets/js/store/textInference'
 import { useTextToSpeech } from '@/assets/js/store/textToSpeech'
 import { useSpeechToText } from '@/assets/js/store/speechToText'
 import { useBackendServices } from '@/assets/js/store/backendServices'
-import { OVMS_STT_DEVICE_KEY } from '@/lib/deviceChoice'
+import { OVMS_STT_DEVICE_KEY, OVMS_TTS_DEVICE_KEY } from '@/lib/deviceChoice'
 import DeviceSelector from '@/components/DeviceSelector.vue'
 import PresetResetButton from '@/components/PresetResetButton.vue'
 import PresetSelector from '@/components/PresetSelector.vue'
@@ -100,8 +103,17 @@ const sessionDeviceStt = computed(
     sessionDeviceBackend.value === 'openvino-backend',
 )
 
+/** The kokoro sub-server likewise. */
+const sessionDeviceTts = computed(
+  () => isTtsPreset.value && sessionDeviceBackend.value === 'openvino-backend',
+)
+
 const sessionDeviceKey = computed(() =>
-  sessionDeviceStt.value ? OVMS_STT_DEVICE_KEY : (sessionDeviceBackend.value ?? ''),
+  sessionDeviceStt.value
+    ? OVMS_STT_DEVICE_KEY
+    : sessionDeviceTts.value
+      ? OVMS_TTS_DEVICE_KEY
+      : (sessionDeviceBackend.value ?? ''),
 )
 
 const qwen3BackendSetUp = computed(

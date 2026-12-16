@@ -309,9 +309,17 @@ export const test = base.extend<E2EFixtures & { productMode: E2EProductMode }>({
   // test.use({ productMode: 'studio' }), per whole suite with E2E_PRODUCT_MODE.
   productMode: ['auto', { option: true }],
 
-  electronApp: async ({ productMode }, use) => {
+  electronApp: async ({ productMode }, use, testInfo) => {
     const app = await launchElectronApp({ productMode })
+    // The config's `trace: 'on'` covers only contexts Playwright creates, never an Electron app's.
+    await app.context().tracing.start({ screenshots: true, snapshots: true })
     await use(app)
+    const tracePath = testInfo.outputPath('electron-trace.zip')
+    await app
+      .context()
+      .tracing.stop({ path: tracePath })
+      .then(() => testInfo.attach('trace', { path: tracePath }))
+      .catch((error) => console.warn(`[e2e] could not save the Electron trace: ${error}`))
     await closeApp(app)
   },
 

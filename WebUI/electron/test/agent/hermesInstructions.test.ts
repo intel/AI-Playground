@@ -5,6 +5,7 @@ describe('the instructions of a Hermes run', () => {
   const run = {
     presetInstructions: 'You are the Assistant.',
     hasAipgTools: true,
+    fileTools: true,
     skills: [{ name: 'web', description: 'Browse the web.', body: 'Search first.' }],
     now: new Date(2026, 11, 7, 18, 0),
     contextWindow: 65536,
@@ -32,10 +33,18 @@ describe('the instructions of a Hermes run', () => {
       ...run,
       presetInstructions: undefined,
       hasAipgTools: false,
+      fileTools: false,
       skills: [],
     })
 
     expect(instructions.startsWith('- Today is ')).toBe(true)
     expect(instructions).not.toContain('MCP tools')
+    expect(instructions).not.toContain('scratch directory')
+  })
+
+  it('tells a run with file tools to save into the Workspace, not the scratch directory', () => {
+    expect(hermesInstructions(run)).toContain(
+      "The working directory is the user's Workspace. Save every file the user asks for there",
+    )
   })
 })

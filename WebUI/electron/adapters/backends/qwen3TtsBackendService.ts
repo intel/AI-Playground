@@ -15,6 +15,7 @@ import {
 } from '../install/uvBasedBackends/uv.ts'
 import { levelZeroDeviceSelectorEnv, withSelectedDevice } from '../hardware/deviceDetection.ts'
 import { type DeviceChoice, resolveSessionDevice } from '../../../src/lib/deviceChoice.ts'
+import { localLlmOnGpu } from '../llmServerSnapshot.ts'
 import { spawnBackend } from '../install/processLifecycle.ts'
 import { QWEN3_TTS_MODEL_REPOS } from '@/assets/js/qwen3TtsConstants'
 
@@ -305,9 +306,13 @@ export class Qwen3TtsBackendService extends LongLivedPythonApiService {
     await super.assertReadyToStart()
   }
 
-  /** The device the next launch uses: the Session's pick, else the machine's. */
+  /**
+   * The device the next launch uses: the Session's pick, else the machine's — but the CPU
+   * while a local LLM holds a GPU, where loading beside it has run the card out of memory.
+   */
   private effectiveDeviceId(): string {
-    return resolveSessionDevice(this.devices, this.deviceOverride ?? undefined)?.id ?? 'cpu'
+    const device = resolveSessionDevice(this.devices, this.deviceOverride ?? undefined)?.id ?? 'cpu'
+    return device !== 'cpu' && localLlmOnGpu() ? 'cpu' : device
   }
 
   /**

@@ -89,11 +89,11 @@
     <SettingsRow
       v-if="binding.contextSizeSupported"
       :label="languages.ANSWER_CONTEXT_SIZE"
-      label-for="agent-context-size"
+      :label-for="ids.contextSize"
     >
       <div class="flex items-center gap-3">
         <input
-          id="agent-context-size"
+          :id="ids.contextSize"
           type="text"
           inputmode="numeric"
           autocomplete="off"
@@ -110,10 +110,10 @@
       </div>
     </SettingsRow>
     <template v-if="binding.sections.sampling">
-      <SettingsRow :label="languages.ANSWER_MAX_TOKENS" label-for="agent-max-tokens">
+      <SettingsRow :label="languages.ANSWER_MAX_TOKENS" :label-for="ids.maxTokens">
         <div class="flex flex-col gap-1">
           <input
-            id="agent-max-tokens"
+            :id="ids.maxTokens"
             type="number"
             :value="binding.maxTokens"
             min="0"
@@ -201,10 +201,10 @@
       <SettingsRow
         v-if="binding.mtpSupported"
         :label="languages.SETTINGS_MTP_DRAFT_TOKENS"
-        label-for="agent-mtp-assistant-tokens"
+        :label-for="ids.mtpAssistantTokens"
       >
         <input
-          id="agent-mtp-assistant-tokens"
+          :id="ids.mtpAssistantTokens"
           type="number"
           :value="binding.mtpDraftTokens"
           :min="OVMS_MTP_ASSISTANT_TOKENS_MIN"
@@ -235,7 +235,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { Label } from '@/components/ui/label'
 import { Slider } from '@/components/ui/slider'
 import { backendToService } from '@/assets/js/store/textInference'
@@ -278,6 +278,14 @@ const contextSize = computed<number>({
   get: () => binding.value.contextSize,
   set: (value) => binding.value.setContextSize(value),
 })
+// An Agent's template and the open Session both render this panel, so ids must be per instance.
+const idPrefix = useId()
+const ids = {
+  contextSize: `${idPrefix}-context-size`,
+  maxTokens: `${idPrefix}-max-tokens`,
+  mtpAssistantTokens: `${idPrefix}-mtp-assistant-tokens`,
+}
+
 const contextSizeField = useContextSizeField(contextSize)
 
 const reasoningEffortItems = computed(() =>

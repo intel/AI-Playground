@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   llmServerAcceptsImages,
   llmServerMtpArmed,
+  localLlmOnGpu,
   setLlmServiceLookup,
 } from '../../adapters/llmServerSnapshot.ts'
 
@@ -45,5 +46,33 @@ describe('llmServerAcceptsImages', () => {
     llamaCpp(null)
     expect(llmServerAcceptsImages('llamaCPP')).toBe(true)
     expect(llmServerAcceptsImages('openVINO')).toBe(true)
+  })
+})
+
+describe('localLlmOnGpu', () => {
+  afterEach(() => setLlmServiceLookup(() => undefined))
+
+  const serving = (devices: Record<string, string | null>) =>
+    setLlmServiceLookup((serviceName) =>
+      serviceName in devices
+        ? { get_info: () => ({ devices: [] }), llmServerDevice: () => devices[serviceName] }
+        : undefined,
+    )
+
+  it('is true while either backend serves an LLM on a GPU or its default device', () => {
+    serving({ 'llamacpp-backend': '1' })
+    expect(localLlmOnGpu()).toBe(true)
+    serving({ 'llamacpp-backend': '' })
+    expect(localLlmOnGpu()).toBe(true)
+    serving({ 'openvino-backend': 'AUTO' })
+    expect(localLlmOnGpu()).toBe(true)
+  })
+
+  it('is false with no LLM server, or one on the CPU or NPU', () => {
+    expect(localLlmOnGpu()).toBe(false)
+    serving({ 'llamacpp-backend': null, 'openvino-backend': null })
+    expect(localLlmOnGpu()).toBe(false)
+    serving({ 'llamacpp-backend': 'cpu', 'openvino-backend': 'NPU' })
+    expect(localLlmOnGpu()).toBe(false)
   })
 })

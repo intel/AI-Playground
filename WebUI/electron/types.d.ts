@@ -72,6 +72,7 @@ declare interface ApiServiceInformation {
   devices: InferenceDevice[]
   llamaCppSsdOffloadConfigPath?: string
   sttDevices?: InferenceDevice[]
+  ttsDevices?: InferenceDevice[]
   errorDetails: ErrorDetails | null
   installedVersion?: { version: string; releaseTag?: string }
   /** Populated by llamacpp-backend: GGUF tree under llama-cpp/ */

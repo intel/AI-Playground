@@ -12,6 +12,7 @@ import { useSetupWizard } from './setupWizard'
 import { useProductMode } from './productMode'
 import { synthesizeSpeech, bytesToBase64 } from '@/lib/synthesizeSpeech'
 import { prepareKokoroText } from '@/lib/kokoroSpeechText'
+import { OVMS_TTS_DEVICE_KEY } from '@/lib/deviceChoice'
 
 export const SPEECHT5_MODEL_NAME = 'OpenVINO/Kokoro-82M-int8-ov'
 
@@ -92,8 +93,8 @@ export const useTextToSpeech = defineStore('textToSpeech', () => {
   async function applySessionSpeechDevice(): Promise<void> {
     try {
       await backendServices.applySessionDevice(
-        'openvino-backend',
-        textInference.sessionDeviceChoice('openvino-backend'),
+        OVMS_TTS_DEVICE_KEY,
+        textInference.sessionDeviceChoice(OVMS_TTS_DEVICE_KEY),
       )
     } catch {
       // The wrapper logged; speech continues on the machine selection.

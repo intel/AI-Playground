@@ -266,8 +266,8 @@ export class SpecificSettingsPage {
    * lazily at the Session's next turn. Shown for local backends; Cloud Mode swaps it for
    * a Provider picker, so it's absent there.
    */
-  private deviceTrigger(): Locator {
-    return this.panel().getByRole('group', { name: 'Device', exact: true }).getByRole('button')
+  private deviceTrigger(panel: Locator = this.panel()): Locator {
+    return panel.getByRole('group', { name: 'Device', exact: true }).getByRole('button')
   }
 
   /**
@@ -296,10 +296,10 @@ export class SpecificSettingsPage {
    * The pick applies at the Session's next turn: the backend relaunches on that device
    * while the turn's model loads, so callers should resolve any model-download dialog
    * at the send, not here. Returns false — selection unchanged — when no device matches
-   * or no device picker is shown.
+   * or no device picker is shown. `panel` as in {@link selectModel}.
    */
-  async selectDeviceContaining(substring: string): Promise<boolean> {
-    const trigger = this.deviceTrigger()
+  async selectDeviceContaining(substring: string, panel?: Locator): Promise<boolean> {
+    const trigger = this.deviceTrigger(panel)
     if (!(await trigger.isVisible().catch(() => false))) return false
     await trigger.click()
     const menu = this.page.getByRole('menu')
@@ -530,8 +530,8 @@ export class SpecificSettingsPage {
    * a fixed setting, so there is no input to fill and no oversized allocation to
    * guard against either. Only llama.cpp (and OpenVINO on the NPU) render one.
    */
-  async setContextSize(tokens: number): Promise<boolean> {
-    const input = this.panel().getByLabel('Context Size')
+  async setContextSize(tokens: number, panel: Locator = this.panel()): Promise<boolean> {
+    const input = panel.getByLabel('Context Size')
     // Wait briefly rather than probing with a bare isVisible(): the row renders a
     // beat after a backend switch, so an immediate check would race the re-render
     // and report "unsupported" for a backend that does support it.
@@ -545,6 +545,35 @@ export class SpecificSettingsPage {
     // back rather than assuming the typed value stuck.
     await expect(input).not.toHaveValue('')
     return true
+  }
+
+  /** The context size the panel shows, after any clamp the store applied on commit. */
+  async contextSize(panel: Locator = this.panel()): Promise<number> {
+    const input = panel.getByLabel('Context Size')
+    await input.blur()
+    return Number(await input.inputValue())
+  }
+
+  /** Set "Max Tokens", which applies when the field loses focus. `panel` as in {@link selectModel}. */
+  async setMaxTokens(tokens: number, panel: Locator = this.panel()): Promise<void> {
+    const input = panel.getByLabel('Max Tokens')
+    await input.fill(String(tokens))
+    await input.blur()
+    await expect(input).toHaveValue(String(tokens))
+  }
+
+  /** Pick an aspect ratio (its `w/h` label, e.g. `16/9`) in the active ComfyUI preset's Attributes tab. */
+  async selectAspectRatio(label: string): Promise<void> {
+    const option = this.panel('Attributes')
+      .getByRole('radiogroup', { name: 'Aspect Ratio', exact: true })
+      .getByRole('radio', { name: label, exact: true })
+    await option.click()
+    await expect(option).toHaveAttribute('aria-checked', 'true')
+  }
+
+  /** The image loaded into the active ComfyUI preset's first reference-image slot. */
+  get referenceImage(): Locator {
+    return this.panel('Attributes').getByRole('img', { name: 'Image', exact: true }).first()
   }
 
   /**

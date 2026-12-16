@@ -421,6 +421,7 @@ type ApiServiceInformation = {
   devices: InferenceDevice[]
   llamaCppSsdOffloadConfigPath?: string
   sttDevices?: InferenceDevice[]
+  ttsDevices?: InferenceDevice[]
   errorDetails: ErrorDetails | null
   installedVersion?: { version: string; releaseTag?: string }
   llamaCppStandardArtifactReady?: boolean

@@ -124,6 +124,30 @@ export class MainPage {
     )
   }
 
+  /** Hovers the newest image and posts it to Image Edit through its toolbar, switching to that Mode. */
+  async postNewestResultToImageEdit(): Promise<void> {
+    await this.generatedImages.last().hover()
+    await this.resultToolbar
+      .getByRole('button', { name: 'Post To Image Edit Mode', exact: true })
+      .click()
+  }
+
+  /** The prompt toolbar's Workspace chip, named "Workspace: <folder>". */
+  get workspaceChip(): Locator {
+    return this.page.getByRole('button', { name: /^Workspace: / })
+  }
+
+  /** Opens the Session's Workspace from the prompt toolbar, through its menu when it lists several folders. */
+  async openWorkspaceFolder(): Promise<void> {
+    await this.workspaceChip.click()
+    const item = this.page.getByRole('menuitem').filter({ hasText: 'Workspace' })
+    const listed = await item.waitFor({ state: 'visible', timeout: 3_000 }).then(
+      () => true,
+      () => false,
+    )
+    if (listed) await item.click()
+  }
+
   /** Generated video result(s), in either the chat panel or the direct Video panel. */
   get generatedVideos(): Locator {
     return this.page.locator('video')

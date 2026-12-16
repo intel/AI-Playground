@@ -35,6 +35,7 @@ const SERVICE_NAME: Record<LocalLlmBackend, string> = {
 type LlmServiceShape = {
   get_info(): ApiServiceInformation
   llmServerArgs?(): string[] | null
+  llmServerDevice?(): string | null
 }
 
 type ServiceLookup = (serviceName: string) => unknown
@@ -81,6 +82,18 @@ export function llmServerAcceptsImages(backend: LocalLlmBackend): boolean {
   const service = lookup?.(SERVICE_NAME[backend]) as LlmServiceShape | undefined
   const args = service?.llmServerArgs?.() ?? null
   return args === null || args.includes('--mmproj')
+}
+
+/**
+ * Whether a local LLM server is running on a GPU, where another model would compete with it
+ * for memory. A default device (`''`, OVMS `AUTO`) counts: it resolves to the GPU when one exists.
+ */
+export function localLlmOnGpu(): boolean {
+  return Object.values(SERVICE_NAME).some((serviceName) => {
+    const service = lookup?.(serviceName) as LlmServiceShape | undefined
+    const device = service?.llmServerDevice?.()
+    return device != null && !/^(cpu|npu)/i.test(device)
+  })
 }
 
 export function llmServerSnapshot(backend: LocalLlmBackend): LlmServerSnapshot {
