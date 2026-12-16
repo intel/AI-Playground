@@ -15,8 +15,8 @@ import ModelCapabilities from './ModelCapabilities.vue'
 import ModelVramFit from './ModelVramFit.vue'
 import VramChipIcon from './VramChipIcon.vue'
 import CapabilityIcons, { type ExtraFilter } from './CapabilityIcons.vue'
-import { modelPassesCapabilityFilters, type CapabilityKey } from '@/assets/js/capabilities'
-import { llmModelChoices, type ModelChoicePreset } from '@/lib/llmModelChoices'
+import type { CapabilityKey } from '@/assets/js/capabilities'
+import { filterModelChoices, llmModelChoices, type ModelChoicePreset } from '@/lib/llmModelChoices'
 import { llamaCppFitTarget, vramFitTarget, useVramFitLevels } from '@/lib/useLlamaCppVramFit'
 import { useI18N } from '@/assets/js/store/i18n'
 import { modelName } from '@/lib/modelNames'
@@ -106,7 +106,6 @@ function onOpenAutoFocus(e: Event) {
 }
 
 const entries = computed(() => {
-  const searchLc = search.value.trim().toLowerCase()
   const choices = llmModelChoices(textInference.llmModels, {
     backend: backend.value,
     preset: props.preset !== undefined ? props.preset : presetsStore.activePresetWithVariant,
@@ -114,29 +113,21 @@ const entries = computed(() => {
     phisonSsdDetected: backendServices.phisonSsdDetected,
   })
 
-  return choices
-    .filter((m) => {
-      // Case-insensitive substring search on the label and on the file name it came from.
-      if (!searchLc) return true
-      const file = m.name.split('/').at(-1) ?? m.name
-      return `${modelName(m.name, m).label} ${file}`.toLowerCase().includes(searchLc)
-    })
-    .filter((m) => {
-      // Cloud models carry no capability metadata, so the user filters would drop them all.
-      if (backend.value === 'cloud') return true
-      // User-selected capability filters (AND). Deselected capabilities don't filter.
-      if (!modelPassesCapabilityFilters(m, activeFilters.value)) return false
-      // Size filter: green and yellow stay; red goes, and so does a model whose
-      // header came back empty — an unknown size is not a model to offer. A
-      // header still in flight has no verdict at all and is left alone, or the
-      // list would empty itself while it loads. (Cloud rows never reach here:
-      // the filter is only offered on the llama.cpp backend.)
-      if (fitsOnly.value) {
-        const level = levelOf(llamaCppFitTarget(m))
-        if (level === 'over' || level === 'unknown') return false
-      }
-      return true
-    })
+  const filtered = filterModelChoices(choices, {
+    search: search.value,
+    capabilities: activeFilters.value,
+  })
+  // Size filter: green and yellow stay; red goes, and so does a model whose
+  // header came back empty — an unknown size is not a model to offer. A
+  // header still in flight has no verdict at all and is left alone, or the
+  // list would empty itself while it loads. (Cloud rows never reach here:
+  // the filter is only offered on the llama.cpp backend.)
+  if (!fitsOnly.value) return filtered
+  return filtered.filter((m) => {
+    const level = levelOf(llamaCppFitTarget(m))
+    if (level === 'over' || level === 'unknown') return false
+    return true
+  })
 })
 
 const families = computed(() => groupModelFamilies(entries.value, value.value))

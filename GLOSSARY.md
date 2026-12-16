@@ -168,6 +168,12 @@ _Avoid_: shared, exported, reachable
 
 ## Capabilities
 
+**Model Capability**:
+One of the four tri-state flags a model carries — Vision, Reasoning, Tool calling, Agentic —
+read by the model pickers and the Model Library: yes, no, or unknown. Not the agent's
+**Capability**: that is a bundle of tools for a Session's agent turns, this describes the model.
+_Avoid_: capability flag
+
 **Capability**:
 A named bundle of tools a Session's agent turns can use, ticked per Session in its Agent
 settings; unticking one takes its tools away from every agent turn there. A few are on by

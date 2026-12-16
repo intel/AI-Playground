@@ -1,7 +1,7 @@
 // Pure derivation, filtering and sorting for the model library. No Pinia, no
 // Vue: everything here is a plain function over plain data so the behaviour the
 // management view depends on can be unit-tested directly.
-import { type CapabilityKey, modelHasCapability } from '../capabilities'
+import { type CapabilityKey, modelPassesCapabilityFilters } from '../capabilities'
 import { hasCapabilityOverrides, mergeCapabilities } from './overrides'
 import type { InferenceDefaults, SamplingProfile } from '@/types/shared'
 import type { VramFitVerdict } from '@/lib/vram/types'
@@ -428,10 +428,8 @@ export function filterEntries(
     if (filters.downloadState === 'notDownloaded' && entry.downloaded) return false
     if (!matchesSearch(entry, filters.search)) return false
     // AND across selected capabilities; deselected ones don't filter — matching
-    // the model picker's capability row.
-    for (const key of filters.capabilities) {
-      if (!modelHasCapability(entry.capabilities, key)) return false
-    }
+    // the model picker's capability row, policy included (unknown agentic passes).
+    if (!modelPassesCapabilityFilters(entry.capabilities, filters.capabilities)) return false
     return true
   })
 }

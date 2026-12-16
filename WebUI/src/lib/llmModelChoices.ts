@@ -1,5 +1,7 @@
+import { modelPassesCapabilityFilters, type CapabilityKey } from '@/assets/js/capabilities'
 import { sortFavoritesFirst } from '@/assets/js/models/favorites'
 import { modelMeetsPresetRequirements, type PresetModelGate } from '@/lib/presetModelFilter'
+import { modelName, type ModelNameOverrides } from '@/lib/modelNames'
 import type { LlmBackend } from '@/assets/js/store/textInference'
 
 export type ChoiceModel = PresetModelGate & {
@@ -54,7 +56,11 @@ export function llmModelChoices<T extends ChoiceModel>(
   { backend, preset, onNpu, phisonSsdDetected }: ModelChoiceContext,
 ): T[] {
   const forBackend = sortFavoritesFirst(models.filter((m) => m.type === backend))
-  // Cloud models carry no capability metadata, so any requirement would drop them all.
+  // Cloud rows are exempt from preset requirements by decision, not because they
+  // carry no capability metadata (they do — provider-advertised or assumed): the
+  // games presets' `requiresCoding` gate is neither advertised nor assumed for
+  // cloud, so applying it would empty their cloud list. Offer rather than hide,
+  // like ASSUME_ALL_CAPABILITIES.
   if (backend === 'cloud') return forBackend
   const requirements = presetRequirements(preset)
   return forBackend.filter((m) => {
@@ -84,6 +90,25 @@ export function llmModelChoices<T extends ChoiceModel>(
     }
     return true
   })
+}
+
+/** The picker's own narrowing on top of `llmModelChoices`: a case-insensitive
+ * substring search, then the user's capability toggles (AND). Cloud rows filter
+ * like any other model — their flags are provider-advertised or assumed, the
+ * same flags the model library filters on. */
+export function filterModelChoices<T extends ChoiceModel & ModelNameOverrides>(
+  models: readonly T[],
+  { search, capabilities }: { search: string; capabilities: Iterable<CapabilityKey> },
+): T[] {
+  const searchLc = search.trim().toLowerCase()
+  return models
+    .filter((m) => {
+      // Case-insensitive substring search on the label and on the file name it came from.
+      if (!searchLc) return true
+      const file = m.name.split('/').at(-1) ?? m.name
+      return `${modelName(m.name, m).label} ${file}`.toLowerCase().includes(searchLc)
+    })
+    .filter((m) => modelPassesCapabilityFilters(m, capabilities))
 }
 
 /** Whether the named model's template honours `enable_thinking`. */

@@ -695,6 +695,17 @@ describe('matchesSearch / filterEntries', () => {
       ),
     ).toEqual(['2'])
   })
+
+  it('offers an unverified agentic row under the Agentic filter, dropping only an explicit no', () => {
+    const agentic = [
+      entry({ id: '8', name: 'org/repo/unverified.gguf' }),
+      entry({ id: '9', name: 'org/repo/verified.gguf', capabilities: { supportsAgentic: true } }),
+      entry({ id: '10', name: 'org/repo/rejected.gguf', capabilities: { supportsAgentic: false } }),
+    ]
+    expect(
+      filterEntries(agentic, { ...DEFAULT_FILTERS, capabilities: ['agentic'] }).map((e) => e.id),
+    ).toEqual(['8', '9'])
+  })
 })
 
 describe('hasActiveFilters', () => {
