@@ -3,7 +3,7 @@ import { bringUpLanChat, lanAudio, openLocalWebChat } from '../localWebBrowser'
 import { SessionSchedulesPage } from '../pages/SessionSchedulesPage'
 import { skipIfTooHeavy } from '../hardware'
 import {
-  GUIDE_MODEL,
+  guideModel,
   inferencingTitle,
   setGuideInferencing,
   guideStep,
@@ -72,10 +72,10 @@ test.describe('Getting Started — Exercise 2: remote news podcast agent', { tag
 
     await guideStep(
       window,
-      `2b-i. Agent's Inferencing tab: ${inferencingTitle(GUIDE_MODEL)}`,
+      `2b-i. Agent's Inferencing tab: ${inferencingTitle(guideModel())}`,
       async () => {
         await app.library.showTab('Inferencing')
-        await setGuideInferencing(app, GUIDE_MODEL, app.library.tabPanel('Inferencing'))
+        await setGuideInferencing(app, guideModel(), app.library.tabPanel('Inferencing'))
       },
     )
 

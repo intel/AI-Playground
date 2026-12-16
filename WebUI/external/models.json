@@ -692,6 +692,51 @@
     }
   },
   {
+    "name": "OpenVINO/Qwen4-35B-A3B-int4-ov",
+    "type": "openVINO",
+    "supportsToolCalling": true,
+    "toolParser": "qwen3coder",
+    "supportsVision": true,
+    "supportsReasoning": true,
+    "supportsCoding": true,
+    "supportsAgentic": true,
+    "supportsThinkingToggle": true,
+    "maxContextSize": 262144,
+    "enableMtp": true,
+    "inferenceDefaults": {
+      "topK": 20,
+      "minP": 0,
+      "repetitionPenalty": 1,
+      "thinking": {
+        "temperature": 1,
+        "topP": 0.95,
+        "presencePenalty": 1.5
+      },
+      "instruct": {
+        "temperature": 0.7,
+        "topP": 0.8,
+        "presencePenalty": 1.5
+      }
+    }
+  },
+  {
+    "name": "OpenVINO/MiniCPM5-15B-A2.5B-int4-ov",
+    "type": "openVINO",
+    "supportsToolCalling": false,
+    "supportsVision": false,
+    "supportsReasoning": true,
+    "supportsCoding": false,
+    "supportsAgentic": false,
+    "supportsThinkingToggle": true,
+    "maxContextSize": 131072,
+    "inferenceDefaults": {
+      "thinking": {
+        "temperature": 1,
+        "topP": 0.95
+      }
+    }
+  },
+  {
     "name": "OpenVINO/gemma-4-26b-a4b-it-int4-ov",
     "type": "openVINO",
     "supportsToolCalling": true,

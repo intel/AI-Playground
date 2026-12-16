@@ -23,6 +23,7 @@ describe('buildOvmsCandidates', () => {
     ).toEqual([
       `${STORAGE}/weekly/2026.4.0.e5e9afa2/ovms_windows_2026.4.0_python_on.zip`,
       `${STORAGE}/weekly/2026.4.0.e5e9afa2/ovms_windows_python_on.zip`,
+      `${STORAGE}/weekly/2026.4.0.e5e9afa2/ovms_windows.zip`,
     ])
   })
 
@@ -30,6 +31,7 @@ describe('buildOvmsCandidates', () => {
     expect(buildOvmsCandidates({ platform: 'win32', version: '2026.4.0', distros: [] })).toEqual([
       `${STORAGE}/2026.4.0/ovms_windows_2026.4.0_python_on.zip`,
       `${STORAGE}/2026.4.0/ovms_windows_python_on.zip`,
+      `${STORAGE}/2026.4.0/ovms_windows.zip`,
     ])
   })
 
@@ -41,14 +43,16 @@ describe('buildOvmsCandidates', () => {
       distros: ['ubuntu26', 'ubuntu24'],
     })
 
-    const pkg = (distro: string) => `ovms_${distro}_2026.4.0_python_on.tar.gz`
+    const urls = (pkg: string) => [
+      `https://github.com/openvinotoolkit/model_server/releases/download/v2026.4.0/${pkg}`,
+      `${STORAGE}/weekly/2026.4.0.e5e9afa2/${pkg}`,
+      `${STORAGE}/2026.4.0/${pkg}`,
+    ]
     expect(candidates).toEqual([
-      `https://github.com/openvinotoolkit/model_server/releases/download/v2026.4.0/${pkg('ubuntu26')}`,
-      `${STORAGE}/weekly/2026.4.0.e5e9afa2/${pkg('ubuntu26')}`,
-      `${STORAGE}/2026.4.0/${pkg('ubuntu26')}`,
-      `https://github.com/openvinotoolkit/model_server/releases/download/v2026.4.0/${pkg('ubuntu24')}`,
-      `${STORAGE}/weekly/2026.4.0.e5e9afa2/${pkg('ubuntu24')}`,
-      `${STORAGE}/2026.4.0/${pkg('ubuntu24')}`,
+      ...urls('ovms_ubuntu26_2026.4.0_python_on.tar.gz'),
+      ...urls('ovms_ubuntu26.tar.gz'),
+      ...urls('ovms_ubuntu24_2026.4.0_python_on.tar.gz'),
+      ...urls('ovms_ubuntu24.tar.gz'),
     ])
   })
 
@@ -62,6 +66,8 @@ describe('buildOvmsCandidates', () => {
     expect(candidates).toEqual([
       'https://github.com/openvinotoolkit/model_server/releases/download/v2026.4.0/ovms_ubuntu24_2026.4.0_python_on.tar.gz',
       `${STORAGE}/2026.4.0/ovms_ubuntu24_2026.4.0_python_on.tar.gz`,
+      'https://github.com/openvinotoolkit/model_server/releases/download/v2026.4.0/ovms_ubuntu24.tar.gz',
+      `${STORAGE}/2026.4.0/ovms_ubuntu24.tar.gz`,
     ])
   })
 

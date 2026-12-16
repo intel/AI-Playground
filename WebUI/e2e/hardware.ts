@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import os from 'node:os'
 import { test } from '@playwright/test'
 
 // What counts as heavy: the presets the app itself gates behind its high-memory warning
@@ -52,6 +53,16 @@ export function onSmallGpu(): boolean {
 export function onLargeGpu(): boolean {
   const gb = gpuMemoryGb()
   return gb !== null && gb >= HEAVY_GPU_MEMORY_GB
+}
+
+/**
+ * An Intel machine (no NVIDIA GPU) with 16 GB or more: `E2E_GPU_MEMORY_GB` when set, else system
+ * RAM, which an Intel GPU shares. The chat tests default to OpenVINO's Qwen4-35B-A3B there.
+ */
+export function onLargeIntelMachine(): boolean {
+  if (onNvidiaMachine()) return false
+  const gb = gpuMemoryGb() ?? Math.round(os.totalmem() / 1024 ** 3)
+  return gb >= HEAVY_GPU_MEMORY_GB
 }
 
 /** Skips the current test on a GPU too small for it; a machine of unknown size runs it. */

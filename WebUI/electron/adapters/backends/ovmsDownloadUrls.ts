@@ -29,17 +29,18 @@ export function buildOvmsCandidates({
       `${STORAGE_BASE_URL}/${versionPath}/ovms_windows_${version}_python_on.zip`,
       // Legacy non-versioned name, for older storage layouts.
       `${STORAGE_BASE_URL}/${versionPath}/ovms_windows_python_on.zip`,
+      // 2026.5+ ship one package per platform, Python included, under a bare name.
+      `${STORAGE_BASE_URL}/${versionPath}/ovms_windows.zip`,
     ]
   }
 
-  return distros.flatMap((distro) => {
-    const pkg = `ovms_${distro}_${version}_python_on.tar.gz`
-    return [
+  return distros.flatMap((distro) =>
+    [`ovms_${distro}_${version}_python_on.tar.gz`, `ovms_${distro}.tar.gz`].flatMap((pkg) => [
       `https://github.com/openvinotoolkit/model_server/releases/download/v${version}/${pkg}`,
       ...(releaseTag ? [`${STORAGE_BASE_URL}/weekly/${version}.${releaseTag}/${pkg}`] : []),
       `${STORAGE_BASE_URL}/${version}/${pkg}`,
-    ]
-  })
+    ]),
+  )
 }
 
 /** One OVMS build: a weekly `releaseTag` is a different binary from the release of that version. */

@@ -114,7 +114,8 @@ Tags: `@heavy` skips below 16 GB GPU memory (`skipIfTooHeavy()` in `e2e/hardware
 describe scope; set `E2E_GPU_MEMORY_GB` on Intel shared memory). `@openvino` needs OpenVINO (gated by
 `skipOpenVinoOnNvidia`). `@llamacpp` marks a backend-free test that runs once, in the llama.cpp
 scripts. Chat tests take their backend from `chooseChatBackend` (`e2e/chatBackend.ts`); on NVIDIA
-it is always llama.cpp.
+it is always llama.cpp. On an Intel machine with 16 GB+ it is OpenVINO, running Qwen4-35B-A3B
+(`LARGE_INTEL_CHAT_MODEL`).
 
 **Before every run, make sure nothing else is running.** Only one app instance can run per
 userData folder (single-instance lock), so a second launch attaches to the first and both

@@ -1,6 +1,6 @@
 {
   "comfyui-backend": { "version": "v0.46.1" },
   "llamacpp-backend": { "version": "b12977" },
-  "openvino-backend": { "version": "2026.4.0" },
+  "openvino-backend": { "version": "2027.0.0", "releaseTag": "e51cc088a" },
   "hermes-backend": { "version": "f7e2898aaefc8f967dbf7345e3999a65672fe60e" }
 }

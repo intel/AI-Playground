@@ -57,6 +57,10 @@ boundaries; everything else belongs in Vitest. All commands run from `WebUI/`.
 - Chat tests take their backend from `chooseChatBackend` (`chatBackend.ts`): the pinned one
   (skipping if the preset does not offer it), else random, never OpenVINO on NVIDIA — the choice is
   recorded as a `backend` annotation so a failure says which ran.
+- On an Intel machine with 16 GB or more (`E2E_GPU_MEMORY_GB`, else system RAM;
+  `onLargeIntelMachine()`), an unpinned run takes OpenVINO and the agent, Hermes and guide tests run
+  Qwen4-35B-A3B int4 (`LARGE_INTEL_CHAT_MODEL`) — the newest OpenVINO model, to be tried on real
+  Intel hardware first.
 - `@llamacpp` is excluded from the OpenVINO scripts — a backend-free test runs once per backend
   split, not twice.
 - `E2E_VERBOSE=1` mirrors the renderer console; the main process's stdout/stderr is always mirrored

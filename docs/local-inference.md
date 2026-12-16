@@ -37,6 +37,9 @@ the model library (`src/assets/js/models/library.ts`, `store/modelLibrary.ts`).
   Zod strips unknown keys and every builder copies field by field, so it silently vanishes.
 - `llamaCppArgs` and `inferenceDefaults` are per model, not per preset — they describe what that
   model's server and template need, and must not leak into another model's turns.
+- OpenVINO Qwen4-35B-A3B and MiniCPM5-15B-A2.5B need OVMS 2027.0 (a weekly build) — they are
+  experimental upstream. MiniCPM5 has no tool calling: its `<function name=…>` calls match no OVMS
+  tool parser.
 
 ## Sampling and thinking
 
