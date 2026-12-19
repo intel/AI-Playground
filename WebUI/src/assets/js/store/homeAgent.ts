@@ -803,15 +803,16 @@ export const useHomeAgent = defineStore(
       conversationKey: string
       toolCallId?: string
       summaryMarkdown: string
+      title?: string
     }): Promise<boolean> {
-      const { conversationKey, toolCallId, summaryMarkdown } = args
+      const { conversationKey, toolCallId, summaryMarkdown, title = SETTINGS_CONFIRM_TITLE } = args
       const turn = activeRemoteTurn
       if (turn && isHomeAgentActive.value) {
         const kind = turn.adapter.kind
         const mirror = confirmations.request({
           conversationKey,
           toolCallId,
-          title: SETTINGS_CONFIRM_TITLE,
+          title,
           summaryMarkdown,
           origin: 'remote',
           channelLabel: kind,
@@ -827,7 +828,7 @@ export const useHomeAgent = defineStore(
       return confirmations.request({
         conversationKey,
         toolCallId,
-        title: SETTINGS_CONFIRM_TITLE,
+        title,
         summaryMarkdown,
         origin: 'desktop',
       })

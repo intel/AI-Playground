@@ -115,6 +115,16 @@ async function handleRequest(request: ChatAskPayload): Promise<void> {
         respond({ requestId: request.requestId, result: approved })
         break
       }
+      case 'mcp-server-confirm': {
+        const approved = await useHomeAgent().requestSettingsConfirmation({
+          conversationKey: request.conversationKey,
+          toolCallId: request.toolCallId,
+          title: request.title,
+          summaryMarkdown: request.summaryMarkdown,
+        })
+        respond({ requestId: request.requestId, result: approved })
+        break
+      }
       case 'render-3d-thumbnail': {
         const url = URL.createObjectURL(base64ToBlob(request.modelBase64, 'model/gltf-binary'))
         try {

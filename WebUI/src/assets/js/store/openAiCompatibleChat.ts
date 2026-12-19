@@ -31,7 +31,7 @@ import { useProductMode } from './productMode'
 import type { ChatTurnEnergy } from '@/lib/chatEnergy'
 import { createAppError, extractMessage, isCancellation } from '../errors/appError'
 import type { AppError } from '../errors/types'
-import { aipgTools, homeAgentTools } from '../tools/tools'
+import { aipgTools, homeAgentTools, mcpSetupTools } from '../tools/tools'
 import { getAvailableWorkflows, createToolRepairData } from '../tools/comfyUi'
 import { getAvailableEditWorkflows, createEditToolRepairData } from '../tools/comfyUiImageEdit'
 import z from 'zod'
@@ -287,6 +287,9 @@ export const useOpenAiCompatibleChat = defineStore(
         if (name === 'transcribeAudio' && !transcriptionAvailable()) continue
         tools[name] = builtinTool
       }
+      // MCP server registration has its own explicit confirmation flow and
+      // stays outside InferUITools to keep the renderer message types shallow.
+      Object.assign(tools, mcpSetupTools)
       // The Home Agent self-inspection/configuration tools are only meaningful
       // for the Home Agent preset; never expose them to ordinary chat presets.
       if (textInference.activePreset?.name === HOME_AGENT_CHAT_PRESET_NAME) {

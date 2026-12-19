@@ -39,6 +39,8 @@ export type McpServerConfig =
       command: string
       args?: string[]
       env?: Record<string, string>
+      /** When false, the child receives only runtime-safe variables plus explicit env entries. */
+      inheritProcessEnv?: boolean
       displayName?: string
       instructions?: string
       description?: string
