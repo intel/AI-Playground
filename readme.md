@@ -56,7 +56,7 @@ AI Playground alpha and beta installers are currently available downloadable exe
 This is a single packaged installer for all supported hardware mentioned above. This installer simplifies the process for end users to install AI Playground on their PCs. Please note that while this makes the installation process easier, this is open-source beta software, and there may be component and version conflicts. Refer to the Troubleshooting section for known issues.
 
 ### Download the installer
-:new: **AI Playground 3.3.1 beta (all SKUs)** - [Release Notes](https://github.com/intel/AI-Playground/releases/tag/v3.3.1-beta) | [Windows Installer](https://github.com/intel/AI-Playground/releases/download/v3.3.1-beta/AI-Playground-installer.exe) | [Linux Installer](https://github.com/intel/AI-Playground/releases/download/v3.3.1-beta/AI-Playground-installer.deb)
+:new: **AI Playground Installers (all SKUs)** - [Release Notes](https://github.com/intel/AI-Playground/releases/tag/latest) | [Windows Installer](https://github.com/intel/ai-playground/releases/latest/download/AI-Playground-installer.exe) | [Linux Installer](https://github.com/intel/ai-playground/releases/latest/download/AI-Playground-installer.deb)
 
 
 ### Installation Process for v3.x
