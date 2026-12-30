@@ -28,8 +28,15 @@ export async function hasPkexec(): Promise<boolean> {
 
 export async function isAptPackageInstalled(packageName: string): Promise<boolean> {
   try {
-    const { stdout } = await execAsync("dpkg-query -W -f='${db:Status-Status}' " + packageName)
-    return stdout.trim() === 'installed'
+    // With multiarch, dpkg-query answers once per architecture: one line each.
+    const { stdout } = await execAsync(
+      "dpkg-query -W -f='${Architecture} ${db:Status-Status}\\n' " + packageName,
+    )
+    // The 32-bit copy alone does not satisfy the 64-bit backends.
+    return stdout.split('\n').some((line) => {
+      const [architecture, status] = line.trim().split(' ')
+      return architecture !== 'i386' && status === 'installed'
+    })
   } catch {
     return false
   }
