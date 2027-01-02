@@ -55,6 +55,45 @@ interface OvmsServerProcess {
   healthEndpointUrl: string
 }
 
+/**
+ * Resolve the OVMS `--tool_parser` for a model from its models list entry.
+ * Falls back to 'hermes3' when the model is unknown or has no override.
+ */
+export function resolveOvmsToolParser(
+  modelRepoId: string,
+  models?: Array<{ name: string; toolParser?: string }>,
+): string {
+  const fallback = 'hermes3'
+  const parser = models?.find((m) => m.name === modelRepoId)?.toolParser
+  return parser || fallback
+}
+
+/**
+ * Resolve the OVMS `--reasoning_parser` for a model from its models list entry.
+ * If reasoningParser is set, returns that parser. If supportsReasoning is false
+ * (and supportsThinkingToggle is not enabled), returns undefined so `--reasoning_parser`
+ * is omitted. Otherwise falls back to 'qwen3'.
+ */
+export function resolveOvmsReasoningParser(
+  modelRepoId: string,
+  models?: Array<{
+    name: string
+    reasoningParser?: string
+    supportsReasoning?: boolean
+    supportsThinkingToggle?: boolean
+  }>,
+): string | undefined {
+  const fallback = 'qwen3'
+  const model = models?.find((m) => m.name === modelRepoId)
+  if (model?.reasoningParser) {
+    return model.reasoningParser
+  }
+  if (model?.supportsReasoning === false && !model?.supportsThinkingToggle) {
+    return undefined
+  }
+  return fallback
+}
+
 export class OpenVINOBackendService implements ApiService {
   readonly name = 'openvino-backend' as BackendServiceName
   readonly baseUrl: string
@@ -2063,49 +2102,40 @@ export class OpenVINOBackendService implements ApiService {
     }
   }
 
-  /**
-   * Resolve the OVMS `--tool_parser` for a model from its models.json entry.
-   * Falls back to 'hermes3' when the model is unknown or has no override
-   * (Qwen3.x and most chat models emit Hermes-style <tool_call> tags).
-   */
   private async resolveToolParser(modelRepoId: string): Promise<string> {
     const fallback = 'hermes3'
     try {
       const models = await resolveModels(this.settings)
-      const parser = models.find((m) => m.name === modelRepoId)?.toolParser
-      if (parser) {
+      const parser = resolveOvmsToolParser(modelRepoId, models)
+      if (parser !== fallback) {
         this.appLogger.info(`Using tool_parser '${parser}' for ${modelRepoId}`, this.name)
-        return parser
       }
+      return parser
     } catch (error) {
       this.appLogger.warn(
         `Failed to resolve tool_parser for ${modelRepoId}, using '${fallback}': ${error}`,
         this.name,
       )
+      return fallback
     }
-    return fallback
   }
 
-  /**
-   * Resolve the OVMS `--reasoning_parser` for a model from its models.json entry.
-   * Falls back to 'qwen3'. Gemma 4 sets `gemma4`; the qwen3 parser mis-reads it.
-   */
-  private async resolveReasoningParser(modelRepoId: string): Promise<string> {
+  private async resolveReasoningParser(modelRepoId: string): Promise<string | undefined> {
     const fallback = 'qwen3'
     try {
       const models = await resolveModels(this.settings)
-      const parser = models.find((m) => m.name === modelRepoId)?.reasoningParser
+      const parser = resolveOvmsReasoningParser(modelRepoId, models)
       if (parser) {
         this.appLogger.info(`Using reasoning_parser '${parser}' for ${modelRepoId}`, this.name)
-        return parser
       }
+      return parser
     } catch (error) {
       this.appLogger.warn(
         `Failed to resolve reasoning_parser for ${modelRepoId}, using '${fallback}': ${error}`,
         this.name,
       )
+      return fallback
     }
-    return fallback
   }
 
   /**
@@ -2180,11 +2210,13 @@ export class OpenVINOBackendService implements ApiService {
         'text_generation',
         '--tool_parser',
         toolParser,
-        '--reasoning_parser',
-        reasoningParser,
-        '--cache_dir',
-        'cache',
       ]
+
+      if (reasoningParser) {
+        args.push('--reasoning_parser', reasoningParser)
+      }
+
+      args.push('--cache_dir', 'cache')
 
       args.push(...ovmsMtpLaunchArgs(mtp.draftModelPath))
 
